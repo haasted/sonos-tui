@@ -244,6 +244,9 @@ func (m appModel) Init() tea.Cmd {
 	if m.findClassifier != nil {
 		cmds = append(cmds, lookForClassifier(m.ctx, m.findClassifier))
 	}
+	if m.cloud != nil {
+		cmds = append(cmds, renewSession(m.ctx, m.cloud))
+	}
 	return tea.Batch(cmds...)
 }
 
@@ -585,6 +588,10 @@ func (m appModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.applySearchGuess(msg)
 	case classifierFoundMsg:
 		return m.applyClassifierFound(msg)
+	case sessionRenewedMsg:
+		return m.applySessionRenewed(msg)
+	case sessionRenewDueMsg:
+		return m.applySessionRenewDue(msg)
 	case searchActionMsg:
 		return m.applySearchAction(msg)
 	case searchMarkMsg:

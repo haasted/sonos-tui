@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -442,8 +443,9 @@ type fakeCloud struct {
 	ends       time.Time // when the session runs out, as its cookie says
 	signIns    []string  // the usernames signed in with, in order
 	restErr    error
-	opened     []string // the artists and albums opened, by id, in order
-	signOuts   int      // how many sign-outs were asked for
+	opened     []string     // the artists and albums opened, by id, in order
+	signOuts   int          // how many sign-outs were asked for
+	renewals   atomic.Int32 // how many renewals were asked for; the startup test reads it from another goroutine
 	signOutErr error
 }
 
@@ -460,6 +462,12 @@ func (f *fakeCloud) SignIn(_ context.Context, username, _ string) error {
 		return f.signInErr
 	}
 	f.signedIn = true
+	return nil
+}
+
+// RenewSession records a renewal.
+func (f *fakeCloud) RenewSession(context.Context) error {
+	f.renewals.Add(1)
 	return nil
 }
 

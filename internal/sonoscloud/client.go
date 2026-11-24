@@ -209,7 +209,8 @@ func (c *Client) get(ctx context.Context, path string, query url.Values) ([]byte
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if !c.jar.current().Valid(c.now()) {
+	before := c.jar.current()
+	if !before.Valid(c.now()) {
 		return nil, ErrSignedOut
 	}
 	target := c.base.JoinPath(path)
@@ -222,7 +223,7 @@ func (c *Client) get(ctx context.Context, path string, query url.Values) ([]byte
 	req.Header.Set("Referer", c.base.JoinPath(appPage).String())
 
 	resp, body, err := c.http.fetch(req)
-	if saveErr := c.saveIfRenewed(); saveErr != nil {
+	if saveErr := c.saveIfRenewed(before); saveErr != nil {
 		slog.Warn("sonoscloud: saving the renewed session", "err", saveErr)
 	}
 	if err != nil {
@@ -332,11 +333,12 @@ func (c *Client) wrongHousehold() error {
 
 // saveIfRenewed saves the session when the server has set it since the last
 // save, so a renewal is not lost when the program ends.
-func (c *Client) saveIfRenewed() error {
+func (c *Client) saveIfRenewed(before Session) error {
 	session, changed := c.jar.takeChange()
 	if !changed {
 		return nil
 	}
+	logSessionChange(before, session)
 	if len(session.Cookies) == 0 {
 		return c.store.Clear()
 	}
@@ -354,6 +356,8 @@ func unwrapURLError(err error) error {
 
 // load puts a saved session in the jar for the web app's host.
 func (j *sessionJar) load(base *url.URL, s Session) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
 	var cookies []*http.Cookie
 	for _, c := range s.Cookies {
 		j.session[c.Name] = c
@@ -388,6 +392,13 @@ func (j *sessionJar) SetCookies(u *url.URL, cookies []*http.Cookie) {
 		}
 		j.session[c.Name] = Cookie{Name: c.Name, Value: c.Value, Expires: expires}
 	}
+}
+
+// restore drops what the jar holds and puts s back, as a renewal the server
+// refused leaves the session in use as it was.
+func (j *sessionJar) restore(base *url.URL, s Session) {
+	j.reset()
+	j.load(base, s)
 }
 
 // adopt takes over the cookies of another jar, such as a finished sign-in's.
