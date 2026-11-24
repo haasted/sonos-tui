@@ -96,10 +96,10 @@ func (f fm) respond[T any](ctx context.Context, instructions string, schema stri
 	}
 	reply := strings.TrimSpace(string(out))
 	if err := decode(out, &answer); err != nil {
-		slog.Warn("localmodel: the answer does not fit expected type", "reply", reply, "err", err)
+		slog.Warn("localmodel: the answer does not fit expected type", "prompt", prompt, "reply", reply, "err", err)
 		return answer, fmt.Errorf("localmodel: the answer does not fit: %w", err)
 	}
-	slog.Debug("localmodel: answered", "reply", reply)
+	slog.Debug("localmodel: answered", "prompt", prompt, "reply", reply)
 	return answer, nil
 }
 

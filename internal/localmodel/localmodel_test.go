@@ -53,6 +53,7 @@ func TestRespond_AnAnswerThatDoesNotFitIsAnError(t *testing.T) {
 
 	assert.ErrorContains(t, err, "does not fit")
 	assert.Contains(t, log.String(), `word`, "the log does not hold the reply")
+	assert.Contains(t, log.String(), "Is water wet?", "the log does not hold the prompt")
 }
 
 // Case: a schema without fm's title and x-order. fm refuses it, and the
