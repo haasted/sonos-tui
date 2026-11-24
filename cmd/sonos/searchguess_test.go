@@ -27,6 +27,45 @@ func TestSearchGuess_ATimelyGuessOpensItsType(t *testing.T) {
 	assert.Equal(t, sonoscloud.TypeAlbum, searchOf(m).kind)
 }
 
+// Case: the model's answers measured for real searches, each with several or
+// one category. Artist wins only first; album beats track; a lone station
+// stays a station.
+func TestSearchGuess_WhichCategoryIsChosen(t *testing.T) {
+	const (
+		artist  = localmodel.CategoryArtist
+		album   = localmodel.CategoryAlbum
+		track   = localmodel.CategoryTrack
+		station = localmodel.CategoryRadioStation
+	)
+	for query, tc := range map[string]struct {
+		categories []localmodel.Category
+		want       localmodel.Category
+	}{
+		"nevermind":         {[]localmodel.Category{track, album}, album},
+		"thriller":          {[]localmodel.Category{album, track}, album},
+		"paranoid andriod":  {[]localmodel.Category{track, artist}, track},
+		"bowie":             {[]localmodel.Category{artist}, artist},
+		"artist first":      {[]localmodel.Category{artist, album}, artist},
+		"paranoid":          {[]localmodel.Category{track}, track},
+		"kexp":              {[]localmodel.Category{station}, station},
+		"station and album": {[]localmodel.Category{station, album}, album},
+	} {
+		assert.Equal(t, tc.want, chosenCategory(tc.categories), query)
+	}
+}
+
+// Case: a guess of track and album, as for "nevermind". The results open on
+// the albums.
+func TestSearchGuess_AlbumBeatsTrack(t *testing.T) {
+	m := askedSearch(t, &fakeClassifier{})
+	guess := localmodel.Classification{FullTitle: "Nevermind", Categories: []localmodel.Category{localmodel.CategoryTrack, localmodel.CategoryAlbum}}
+
+	m = deliver(m, searchGuessMsg{gen: m.searchRun, guess: guess})
+	m = deliver(m, searchDoneMsg{gen: m.searchRun, query: "nevermind", results: guessResults()})
+
+	assert.Equal(t, sonoscloud.TypeAlbum, searchOf(m).kind)
+}
+
 // Case: the guess comes after the results. It is not used: the results stay
 // on the first type that has any, so the screen does not move.
 func TestSearchGuess_ALateGuessIsNotUsed(t *testing.T) {

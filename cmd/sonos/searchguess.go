@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -43,6 +44,23 @@ var guessTypes = map[localmodel.Category]sonoscloud.ResultType{
 	localmodel.CategoryAlbum:        sonoscloud.TypeAlbum,
 	localmodel.CategoryTrack:        sonoscloud.TypeTrack,
 	localmodel.CategoryRadioStation: sonoscloud.TypeProgram,
+}
+
+// chgosenCategory is the one of the model's ranked categories the search opens
+// on: artist when it comes first, else album, else track, else the first.
+// Artist counts only first: the model adds it as a wrong second guess.
+func chosenCategory(categories []localmodel.Category) localmodel.Category {
+	switch {
+	case len(categories) == 0:
+		return ""
+	case categories[0] == localmodel.CategoryArtist:
+		return localmodel.CategoryArtist
+	case slices.Contains(categories, localmodel.CategoryAlbum):
+		return localmodel.CategoryAlbum
+	case slices.Contains(categories, localmodel.CategoryTrack):
+		return localmodel.CategoryTrack
+	}
+	return categories[0]
 }
 
 // findLocalModel is the music search classifier, when fm can answer.
@@ -107,7 +125,7 @@ func (m appModel) applySearchGuess(msg searchGuessMsg) (tea.Model, tea.Cmd) {
 		slog.Debug("the local language model's guess came after the results; not used", "guess", msg.guess.Categories)
 		return m, nil
 	}
-	content.guess = guessTypes[msg.guess.Categories[0]]
+	content.guess = guessTypes[chosenCategory(msg.guess.Categories)]
 	m.search.Content = content
 	slog.Debug("the local language model's guess", "guess", msg.guess.Categories, "title", msg.guess.FullTitle)
 	return m, nil
