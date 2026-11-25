@@ -65,7 +65,7 @@ app's backend call the Sonos cloud.
   Sonos access token inside the session.
 - `version`: 3.
 
-**Only `GET /api/auth/session` renews the session.** It answers with a new session cookie whose expiry is 10 days later. Measured on 2026-11-24 with a session 3 minutes old: `/api/auth/session` moved the expiry 2 m 39 s forward; `/api/mfe` and a content search set no cookie and moved nothing. So a client that only searches and browses loses its session 10 days after the sign-in. The web app calls `/api/auth/session` on every page load. (An earlier note said any use renews it; those runs called `/api/auth/session`.)
+**Of the requests the client sends, only `GET /api/auth/session` renews the session.** It answers with a new session cookie whose expiry is 10 days later. Measured on 2026-11-24 with a session 3 minutes old: `/api/auth/session` moved the expiry 2 m 39 s forward; `/api/mfe` and a content search set no cookie and moved nothing. So a client that only searches and browses loses its session 10 days after the sign-in. How the web app itself renews is not known: opening it from scratch, moving around and searching sent no request to `/api/auth/session` at all (seen 2026-11-24). It may renew on other responses, or rarely. (An earlier note said any use renews it; those runs called `/api/auth/session`.)
 
 **The access token inside lasts 24 hours, and renews itself.** Its
 `expiration` was 24 hours after the sign-in, and it did not move while the

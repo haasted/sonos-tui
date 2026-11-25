@@ -46,7 +46,7 @@ var guessTypes = map[localmodel.Category]sonoscloud.ResultType{
 	localmodel.CategoryRadioStation: sonoscloud.TypeProgram,
 }
 
-// chgosenCategory is the one of the model's ranked categories the search opens
+// chosenCategory is the one of the model's ranked categories the search opens
 // on: artist when it comes first, else album, else track, else the first.
 // Artist counts only first: the model adds it as a wrong second guess.
 func chosenCategory(categories []localmodel.Category) localmodel.Category {
