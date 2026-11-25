@@ -21,6 +21,25 @@ func TestCloudRenew_TheDelayIsADayGiveOrTakeAnHour(t *testing.T) {
 	assert.Greater(t, len(seen), 1, "the delay never varies")
 }
 
+// Case: sessions that run out in 1 day, 6 days and at no time the cookie
+// says. Only the one with more than 5 days left is not renewed.
+func TestCloudRenew_OnlyASessionNearItsEndIsRenewed(t *testing.T) {
+	for name, tc := range map[string]struct {
+		ends  time.Time
+		renew bool
+	}{
+		"1 day left":  {time.Now().Add(24 * time.Hour), true},
+		"6 days left": {time.Now().Add(6 * 24 * time.Hour), false},
+		"no expiry":   {time.Time{}, true},
+	} {
+		cloud := &fakeCloud{signedIn: true, ends: tc.ends}
+
+		assert.Equal(t, sessionRenewedMsg{}, renewSession(t.Context(), cloud)(), name)
+
+		assert.Equal(t, tc.renew, cloud.renewals.Load() == 1, name)
+	}
+}
+
 // Case: a renewal due, with a session and without one. Only a saved session
 // is renewed; either way the next renewal is planned.
 func TestCloudRenew_ARenewalDue(t *testing.T) {

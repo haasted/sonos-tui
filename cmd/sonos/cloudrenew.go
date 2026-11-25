@@ -1,10 +1,11 @@
-// How the app keeps the Sonos cloud session alive: a renewal at startup and
-// about once a day after, as the web app renews it on each page load.
+// How the app keeps the Sonos cloud session alive: a check at startup and
+// about once a day after, renewing a session with less than 5 days left.
 // internal/sonoscloud does the request and keeps a session it cannot renew.
 package main
 
 import (
 	"context"
+	"log/slog"
 	"math/rand/v2"
 	"time"
 
@@ -12,8 +13,9 @@ import (
 )
 
 const (
-	renewEvery  = 24 * time.Hour // how often the session is renewed while the app runs
-	renewJitter = time.Hour      // the most a renewal is moved earlier or later, so they do not fall on the minute
+	renewEvery  = 24 * time.Hour     // how often the session is checked while the app runs
+	renewJitter = time.Hour          // the most a check is moved earlier or later, so they do not fall on the minute
+	renewWithin = 5 * 24 * time.Hour // a session that runs out sooner than this is renewed; a newer one is left
 )
 
 type (
@@ -25,13 +27,19 @@ type (
 	sessionRenewedMsg struct{}
 )
 
-// renewSession renews the session in the background, when one is saved and
-// has not run out.
+// renewSession renews the session in the background, when one is saved, has
+// not run out and runs out within renewWithin. A session whose cookie gives
+// no expiry is renewed.
 func renewSession(ctx context.Context, cloud musicCloud) tea.Cmd {
 	return func() tea.Msg {
-		if cloud.SignedIn() {
-			_ = cloud.RenewSession(ctx) // a session not renewed is kept, and logged
+		if !cloud.SignedIn() {
+			return sessionRenewedMsg{}
 		}
+		if left := time.Until(cloud.SessionEnds()); !cloud.SessionEnds().IsZero() && left > renewWithin {
+			slog.Debug("the Sonos cloud session is not renewed yet", "left", left.Round(time.Minute))
+			return sessionRenewedMsg{}
+		}
+		_ = cloud.RenewSession(ctx) // a session not renewed is kept, and logged
 		return sessionRenewedMsg{}
 	}
 }
