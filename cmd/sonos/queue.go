@@ -51,6 +51,8 @@ func landingsIn(model, carried []int, uriAt map[int]string) []landing {
 	return landings
 }
 
+var _ listContent = queueContent{}
+
 // queueContent lists a speaker's queue inside a modal. It holds what it was
 // given and where the reader has scrolled to; it fetches nothing itself.
 type queueContent struct {
@@ -126,9 +128,9 @@ func (queueContent) Init() tea.Cmd { return nil }
 // the queue overflows, a bumped edge cools, and a moved track fades.
 func (q queueContent) animating() bool { return q.overflows() || q.bumping() || q.highlighting() }
 
-// hintReady holds the hint back while the queue is loading, empty or could not
+// HoldsHint holds the hint back while the queue is loading, empty or could not
 // be read: there are no tracks for the keys to act on.
-func (q queueContent) hintReady() bool { return q.note() == "" }
+func (q queueContent) HoldsHint() bool { return q.note() != "" }
 
 func (q queueContent) resized(rows, width int) tea.Model {
 	q.rows, q.width = rows, width
@@ -271,7 +273,7 @@ func (q queueContent) shift(delta int) (queueContent, tea.Cmd) {
 	// Every press restarts the wait, taking a generation of its own so the
 	// tick the last press left behind is ignored when it arrives. The move
 	// therefore goes out once the keys are still, however long the run.
-	q.moveGen = nextGen()
+	q.moveGen = panes.NextGen()
 	return q, queueMoveTick(q.moveGen)
 }
 
@@ -787,7 +789,7 @@ func (q queueContent) remove() (queueContent, tea.Cmd) {
 
 	// Every press restarts the wait, taking a generation of its own, so the
 	// tick an earlier press left behind is ignored when it arrives.
-	q.removeGen = nextGen()
+	q.removeGen = panes.NextGen()
 	return q, tea.Batch(queueRemoveTick(q.removeGen), dropped)
 }
 

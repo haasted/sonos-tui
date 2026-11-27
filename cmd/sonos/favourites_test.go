@@ -172,7 +172,7 @@ func TestFavourites_NoneAtAllSaysSo(t *testing.T) {
 
 	assert.Contains(t, plain(f.View().Content), "No favourites yet.")
 	assert.Equal(t, "Favourites", f.heading())
-	assert.False(t, f.hintReady())
+	assert.True(t, f.HoldsHint())
 }
 
 // Case: the three keys that act. Each must ask for the favourite under the

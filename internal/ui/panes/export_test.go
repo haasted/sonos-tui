@@ -102,3 +102,15 @@ func SetModalNoticeElapsed(m Modal, elapsed time.Duration) Modal {
 	m.notice.shownAt = time.Now().Add(-elapsed)
 	return m
 }
+
+// Opened opens the modal and drops the command of its hint.
+func Opened(m Modal) Modal {
+	m, _ = m.Open()
+	return m
+}
+
+// Notified sets the notice and drops the command of its frames.
+func Notified(m Modal, msg NoticeMsg) Modal {
+	m, _ = m.Notify(msg)
+	return m
+}

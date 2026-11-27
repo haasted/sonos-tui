@@ -7,7 +7,6 @@ import (
 	"errors"
 	"log/slog"
 	"net"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -15,8 +14,8 @@ import (
 	"github.com/haasted/sonos-tui/internal/ui/panes"
 )
 
-// What the sign-in's bottom border says. The hint comes after listHintDelay
-// with no key, as in the list modals.
+// What the sign-in's bottom border says. The hint comes after a wait with no
+// key, as in the list modals.
 const (
 	signInHint      = "enter signs in · esc closes"
 	signInSigning   = "signing in…"
@@ -34,40 +33,24 @@ const (
 	followSettings                     // the settings show the new session
 )
 
-type (
-	// signInDoneMsg is how a sign-in went.
-	signInDoneMsg struct{ err error }
-
-	// signInHintDueMsg says the sign-in has waited listHintDelay for a key.
-	// signInTickMsg is one frame of a notice in its border. gen tells them
-	// from those of an earlier notice or opening.
-	signInHintDueMsg struct{ gen int }
-	signInTickMsg    struct{ gen int }
-)
+// signInDoneMsg is how a sign-in went.
+type signInDoneMsg struct{ err error }
 
 // openSignIn opens the sign-in, empty, over whatever is on screen, and
 // remembers what shows once it has worked.
 func (m appModel) openSignIn(then signInFollow) (appModel, tea.Cmd) {
 	m.signInThen = then
 	content, blink := newSignIn()
-	m.signIn = m.signIn.Open()
+	var hint tea.Cmd
+	m.signIn, hint = m.signIn.Open()
 	m.signIn.Content = content
-	m.signInGen = nextGen()
-	gen := m.signInGen
-	return m, tea.Batch(blink, tea.Tick(listHintDelay, func(time.Time) tea.Msg { return signInHintDueMsg{gen: gen} }))
+	return m, tea.Batch(blink, hint)
 }
 
-// updateSignIn hands a key to the sign-in. A key before the hint shows means
-// the reader has found the keys; a notice already in the border plays out.
+// updateSignIn hands a key, or a blink of the cursor, to the sign-in.
 func (m appModel) updateSignIn(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if _, key := msg.(tea.KeyMsg); key && !m.signIn.NoticeShowing() {
-		m.signInGen = nextGen()
-	}
 	modal, cmd := m.signIn.Update(msg)
 	m.signIn = modal
-	if !modal.IsOpen() {
-		m.signInGen = nextGen() // the chains die with the modal
-	}
 	return m, cmd
 }
 
@@ -93,7 +76,6 @@ func (m appModel) applySignInDone(msg signInDoneMsg) (tea.Model, tea.Cmd) {
 		return m.signInFailedWith(signInProblem(msg.err))
 	}
 	m.signIn = m.signIn.Close()
-	m.signInGen = nextGen()
 	if m.signInThen == followSettings {
 		return m.settingsSignedIn()
 	}
@@ -134,34 +116,9 @@ func (m appModel) afterSignIn() (tea.Model, tea.Cmd) {
 // signInNotice puts a notice in the sign-in's bottom border, in place of
 // whatever is there, and starts the frames that draw it.
 func (m appModel) signInNotice(level panes.NoticeLevel, text string) (appModel, tea.Cmd) {
-	return m.signInNotify(panes.NoticeMsg{Level: level, Text: text})
-}
-
-func (m appModel) signInNotify(notice panes.NoticeMsg) (appModel, tea.Cmd) {
-	m.signInGen = nextGen()
-	m.signIn = m.signIn.Notify(notice)
-	return m, signInTick(m.signInGen, m.signIn.NoticeInterval())
-}
-
-// applySignInHintDue blooms the hint into the border, unless a key or a
-// notice has come since.
-func (m appModel) applySignInHintDue(msg signInHintDueMsg) (tea.Model, tea.Cmd) {
-	if msg.gen != m.signInGen || !m.signIn.IsOpen() {
-		return m, nil
-	}
-	return m.signInNotify(panes.NoticeMsg{Level: panes.NoticeInfo, Text: signInHint, Entrance: panes.NoticeBloom})
-}
-
-// applySignInTick repaints a notice until it has gone from the border.
-func (m appModel) applySignInTick(msg signInTickMsg) (tea.Model, tea.Cmd) {
-	if msg.gen == m.signInGen && m.signIn.IsOpen() && m.signIn.NoticeShowing() {
-		return m, signInTick(msg.gen, m.signIn.NoticeInterval())
-	}
-	return m, nil
-}
-
-func signInTick(gen int, every time.Duration) tea.Cmd {
-	return tea.Tick(every, func(time.Time) tea.Msg { return signInTickMsg{gen: gen} })
+	var cmd tea.Cmd
+	m.signIn, cmd = m.signIn.Notify(panes.NoticeMsg{Level: level, Text: text})
+	return m, cmd
 }
 
 // signInProblem is what the border says about a failed sign-in. Nothing of

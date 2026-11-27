@@ -9,6 +9,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/haasted/sonos-tui/internal/ui/panes"
 )
 
 // Case: a click on a row in a scrolled list. The cursor moves to that row,
@@ -115,7 +117,7 @@ func TestQueueClick_IgnoredOffTheListOrUnderAnotherModal(t *testing.T) {
 // keypress is, and cancels it.
 func TestQueueClick_CancelsTheHint(t *testing.T) {
 	m := openedQueue(t, 40)
-	due := listHintDueMsg{gen: m.queueHintGen}
+	due := panes.HintDueMsg{Gen: m.queue.BorderGen()}
 	x, y := screenCellOf(t, m, "Track 3 ")
 
 	m = deliver(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})

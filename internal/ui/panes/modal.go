@@ -97,6 +97,7 @@ type Modal struct {
 	Mode    ModalMode
 	Light   BorderLight // nil leaves the border in one resting colour
 	Color   color.Color // the border's resting colour; nil keeps the default
+	Hint    string      // blooms into the bottom border after a wait; empty shows none
 
 	// sweep and sweptAt are the light that runs once round the border as the
 	// modal opens: where it began, which way it goes, and when. Zero sweptAt
@@ -105,6 +106,7 @@ type Modal struct {
 	sweptAt time.Time
 
 	notice notice // set into the bottom border; the zero value shows nothing
+	chain  int    // the generation of the bottom border's chain; 0 when none runs
 
 	open   bool
 	width  int // terminal width, not the box's
@@ -117,23 +119,28 @@ func NewModal(content tea.Model) Modal {
 
 func (m Modal) IsOpen() bool { return m.open }
 
-// Open shows the modal. It does NOT send the light round: when a light runs
-// is the caller's business, and one that fired on every open would be a
-// thing the reader learns to expect rather than notice.
-func (m Modal) Open() Modal {
+// Open shows the modal, and the command waits for its Hint. It does NOT send
+// the light round: when a light runs is the caller's business, and one that
+// fired on every open would be a thing the reader learns to expect.
+func (m Modal) Open() (Modal, tea.Cmd) {
 	m.open = true
 	m.sweep, m.sweptAt = sweepCorner{}, time.Time{}
 	m.notice = notice{}
-	return m
+	return m.startHint()
 }
 
+// Close hides the modal and ends the chain of its bottom border.
 func (m Modal) Close() Modal {
 	m.open = false
+	m.chain = 0
 	return m
 }
 
 func (m Modal) Toggle() Modal {
-	m.open = !m.open
+	if m.open {
+		return m.Close()
+	}
+	m.open = true
 	return m
 }
 
@@ -210,12 +217,20 @@ func (m Modal) contentSize() (width, height int) {
 	return lipgloss.Width(body) + modalFrameWidth, lipgloss.Height(body) + modalFrameHeight
 }
 
-// Update dismisses the modal on esc and forwards everything else to its
-// content. Callers must stop routing messages elsewhere while IsOpen: an open
-// modal owns the keyboard, or the UI behind it keeps reacting unseen.
+// Update dismisses the modal on esc, runs its border's chain and forwards
+// everything else to its content. Callers must stop routing messages elsewhere
+// while IsOpen: an open modal owns the keyboard.
 func (m Modal) Update(msg tea.Msg) (Modal, tea.Cmd) {
 	if !m.open {
 		return m, nil
+	}
+	switch msg := msg.(type) {
+	case HintDueMsg:
+		return m.hintDue(msg.Gen)
+	case BorderTickMsg:
+		return m, m.noticeTicked(msg.Gen)
+	case tea.KeyMsg:
+		m = m.RetireHint()
 	}
 
 	// esc closes the modal, unless its content has a mode of its own to

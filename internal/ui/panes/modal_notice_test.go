@@ -52,7 +52,7 @@ func TestModalNotice_TheOpeningLightGivesWay(t *testing.T) {
 func TestModalNotice_ReopeningClearsIt(t *testing.T) {
 	m := hintedModal(panes.NoticeOpenFor(hint) + time.Second)
 
-	m = m.Close().Open()
+	m = panes.Opened(m.Close())
 
 	assert.False(t, m.NoticeShowing())
 }
@@ -63,11 +63,11 @@ var hint = panes.NoticeMsg{Level: panes.NoticeInfo, Text: "press ? for keyboard 
 func openModal() panes.Modal {
 	m := panes.NewModal(panes.StaticContent("body"))
 	m.Mode = panes.ModalFixed
-	return m.SetSize(70, 20).Open()
+	return panes.Opened(m.SetSize(70, 20))
 }
 
 func hintedModal(elapsed time.Duration) panes.Modal {
-	return panes.SetModalNoticeElapsed(openModal().Notify(hint), elapsed)
+	return panes.SetModalNoticeElapsed(panes.Notified(openModal(), hint), elapsed)
 }
 
 func lastLine(s string) string {
@@ -79,7 +79,7 @@ func lastLine(s string) string {
 // border, and must draw what it can rather than panic.
 func TestModal_DrawsInATerminalWithNoRoom(t *testing.T) {
 	for _, rows := range []int{0, 1, 2} {
-		m := panes.NewModal(panes.StaticContent("body")).SetSize(70, rows).Open()
+		m := panes.Opened(panes.NewModal(panes.StaticContent("body")).SetSize(70, rows))
 
 		assert.NotPanics(t, func() { _ = panes.ModalBox(m) }, "%d rows", rows)
 	}

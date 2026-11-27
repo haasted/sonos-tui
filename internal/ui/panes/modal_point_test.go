@@ -15,7 +15,7 @@ import (
 // that draws over a backdrop. It maps to the content's own top-left.
 func TestModalPoint_TheContentsFirstCellIsItsOrigin(t *testing.T) {
 	for _, mode := range []panes.ModalMode{panes.ModalHover, panes.ModalFixed} {
-		m := panes.NewModal(panes.StaticContent("secret\nsecond")).SetSize(80, 24).Open()
+		m := panes.Opened(panes.NewModal(panes.StaticContent("secret\nsecond")).SetSize(80, 24))
 		m.Mode = mode
 		backdrop := strings.Repeat(strings.Repeat(".", 80)+"\n", 19) + strings.Repeat(".", 80)
 
@@ -32,7 +32,7 @@ func TestModalPoint_TheContentsFirstCellIsItsOrigin(t *testing.T) {
 // Case: points on the border, on the padding, off the box, and with the modal
 // closed. None of them is in the content.
 func TestModalPoint_OffTheContentIsNotInIt(t *testing.T) {
-	m := panes.NewModal(panes.StaticContent("secret")).SetSize(80, 24).Open()
+	m := panes.Opened(panes.NewModal(panes.StaticContent("secret")).SetSize(80, 24))
 	backdrop := strings.Repeat(strings.Repeat(".", 80)+"\n", 19) + strings.Repeat(".", 80)
 	view := m.ViewOver(backdrop)
 	x, y := cellOf(t, view, "secret")

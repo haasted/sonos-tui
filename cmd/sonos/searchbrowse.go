@@ -12,6 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/haasted/sonos-tui/internal/sonoscloud"
+	"github.com/haasted/sonos-tui/internal/ui/panes"
 	"github.com/haasted/sonos-tui/internal/ui/theme"
 )
 
@@ -123,7 +124,7 @@ func (s searchContent) open() (searchContent, tea.Cmd) {
 		return s, nil
 	}
 	row := s.items[s.cursor]
-	gen := nextGen()
+	gen := panes.NextGen()
 	s.levels = append(slices.Clone(s.levels), browseLevel[sonoscloud.Result]{name: row.Name, item: row, saved: s.listView, gen: gen})
 	s.items, s.all, s.filter, s.filtering = []sonoscloud.Result{backRow}, nil, "", false
 	s.cursor, s.offset, s.skip = 0, 0, isHeading

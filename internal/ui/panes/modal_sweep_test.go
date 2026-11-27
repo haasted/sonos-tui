@@ -106,7 +106,7 @@ func TestModalSweep_StartsSomewhereDifferent(t *testing.T) {
 // Case: opening, which must NOT start a trip. A light on every open is one
 // the reader comes to expect, where the point is to be caught sight of.
 func TestModalSweep_OpeningDoesNotStartTheLight(t *testing.T) {
-	m := panes.NewModal(panes.StaticContent("body")).SetSize(60, 20).Open()
+	m := panes.Opened(panes.NewModal(panes.StaticContent("body")).SetSize(60, 20))
 
 	assert.False(t, m.Sweeping(), "opening sent the light round on its own")
 }
@@ -124,7 +124,7 @@ func TestModalSweep_AskingAgainStartsTheLight(t *testing.T) {
 // start a trip -- when a light runs is the caller's business -- so the cases
 // about the light itself ask for one.
 func openSweeping(width, height int) panes.Modal {
-	return panes.NewModal(panes.StaticContent("body")).SetSize(width, height).Open().StartSweep()
+	return panes.Opened(panes.NewModal(panes.StaticContent("body")).SetSize(width, height)).StartSweep()
 }
 
 // hasLitCell reports a line holding a colour other than the border's resting

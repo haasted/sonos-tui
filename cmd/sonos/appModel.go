@@ -103,22 +103,15 @@ type appModel struct {
 	// modal's border, matched against arriving ticks so only one runs.
 	sweepGen int
 
-	queueHintGen int // the queue hint's chain: its wait, then its frames
-
-	favouritesGen     int // the favourites list's repaint chain, as queueGen
-	favouritesHintGen int // the favourites hint's chain, as queueHintGen
+	favouritesGen int // the favourites list's repaint chain, as queueGen
 
 	searchGen      int                // the search list's repaint chain, as queueGen
-	searchHintGen  int                // the search hint's chain, as queueHintGen
 	searchRun      int                // the generation of the last search asked
 	searchCancel   context.CancelFunc // stops the search still running; nil when none is
 	cloudAsked     bool               // the startup household lookup has started
 	localHousehold string             // the speakers' own household id, once read
 
-	signInGen  int          // the sign-in border's chain: the hint's wait, then a notice's frames
 	signInThen signInFollow // what shows once the sign-in has worked
-
-	settingsGen int // the settings border's chain, as signInGen
 }
 
 // newAppModel builds the model, seeding tabs straight from the cache so the
@@ -137,28 +130,33 @@ func newAppModel(ctx context.Context, events *sonos.EventManager, cached []sonos
 	// keypress was one they could not aim at.
 	queue := panes.NewModal(queueContent{})
 	queue.Mode = panes.ModalFixed
+	queue.Hint = hintText
 
 	// Fixed, as the queue is, and in its own colour so the two are not
 	// mistaken for each other.
 	favourites := panes.NewModal(favouritesContent{})
 	favourites.Mode = panes.ModalFixed
 	favourites.Color = favouritesBorderColor()
+	favourites.Hint = hintText
 
 	// Fixed, as the favourites are, and in its own colour.
 	search := panes.NewModal(searchContent{})
 	search.Mode = panes.ModalFixed
 	search.Color = searchBorderColor()
+	search.Hint = hintText
 
 	// Hovering, as it holds two fields, and in the search's colour: it signs
 	// in to the cloud the search uses.
 	signIn := panes.NewModal(signInContent{})
 	signIn.Mode = panes.ModalHover
 	signIn.Color = searchBorderColor()
+	signIn.Hint = signInHint
 
 	// Hovering, as it holds a handful of rows, in a quiet colour of its own.
 	settings := panes.NewModal(settingsContent{})
 	settings.Mode = panes.ModalHover
 	settings.Color = settingsBorderColor()
+	settings.Hint = settingsHint
 
 	// Hovering, not fixed: it lists a handful of rooms and has nothing that
 	// changes under the reader, so it can fit itself to what it holds.
@@ -614,18 +612,10 @@ func (m appModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.applySettingsKept(msg)
 	case settingsSignInMsg:
 		return m.applySettingsSignIn(msg)
-	case settingsHintDueMsg:
-		return m.applySettingsHintDue(msg)
-	case settingsTickMsg:
-		return m.applySettingsTick(msg)
 	case signInAskMsg:
 		return m.applySignInAsk(msg)
 	case signInDoneMsg:
 		return m.applySignInDone(msg)
-	case signInHintDueMsg:
-		return m.applySignInHintDue(msg)
-	case signInTickMsg:
-		return m.applySignInTick(msg)
 	case cursor.BlinkMsg:
 		if m.signIn.IsOpen() {
 			return m.updateSignIn(msg)
@@ -675,17 +665,17 @@ func (m appModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.applyListWheel(msg)
 	case tea.MouseClickMsg:
 		return m.applyListClick(msg)
-	case listHintDueMsg:
-		return m.applyListHintDue(msg)
-	case listHintTickMsg:
-		return m.applyListHintTick(msg)
+	case panes.HintDueMsg, panes.BorderTickMsg:
+		return m.applyBorderChain(msg)
 	case panes.NoticeMsg:
 		// A degraded speaker surfaces in the same seconds the hint would, and a
 		// hint replacing it would bury the one message that mattered. Falls
 		// through to Tabs, which owns the rule, unless a list modal covers it.
 		m.hintDone = true
-		if _, open := m.openList(); open {
-			return m.noticeOnList(msg)
+		if slot, open := m.openList(); open {
+			var cmd tea.Cmd
+			*slot.modal, cmd = slot.modal.Notify(msg)
+			return m, cmd
 		}
 	}
 
@@ -974,16 +964,31 @@ func (m appModel) openGrouping() (tea.Model, tea.Cmd) {
 	}
 
 	m.grouping.Content = groupingFor(room, m.household.Companions(id), playingWith)
-	m.grouping = m.grouping.Open()
-	return m, nil
+	var hint tea.Cmd
+	m.grouping, hint = m.grouping.Open()
+	return m, hint
 }
 
 // openHelp shows the popup with the table for wherever the reader is. The
 // modal is reused rather than duplicated, so only one of them is ever open.
 func (m appModel) openHelp(table helpTable) (appModel, tea.Cmd) {
 	m.help.Content = helpContent{table: table}
-	m.help = m.help.Open()
-	return m.restartSweepChain()
+	var hint tea.Cmd
+	m.help, hint = m.help.Open()
+	m, sweeping := m.restartSweepChain()
+	return m, tea.Batch(sweeping, hint)
+}
+
+// applyBorderChain hands a step of a border's chain to every modal that has
+// a hint. Generations are unique, so only the modal whose chain it is acts.
+func (m appModel) applyBorderChain(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var cmds []tea.Cmd
+	for _, modal := range []*panes.Modal{&m.queue, &m.favourites, &m.search, &m.signIn, &m.settings} {
+		var cmd tea.Cmd
+		*modal, cmd = modal.Update(msg)
+		cmds = append(cmds, cmd)
+	}
+	return m, tea.Batch(cmds...)
 }
 
 // backdrop is what the modals are drawn over. It is padded first, so a modal

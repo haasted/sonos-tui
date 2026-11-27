@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
-	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -183,11 +182,6 @@ func modalSweepTick(gen int) tea.Cmd {
 	})
 }
 
-var queueGenerations atomic.Int64
-
-// nextGen returns a generation unique across the process, for any chain.
-func nextGen() int { return int(queueGenerations.Add(1)) }
-
 // openQueue asks the selected speaker for its queue. Every open fetches again:
 // the queue changes underneath us, and a stale list is worse than a short wait.
 func (m appModel) openQueue() (tea.Model, tea.Cmd) {
@@ -197,7 +191,8 @@ func (m appModel) openQueue() (tea.Model, tea.Cmd) {
 	}
 
 	state := speaker.shown()
-	m.queue = m.queue.Open()
+	var hint tea.Cmd
+	m.queue, hint = m.queue.Open()
 	content := queueContent{
 		listView: listView[sonos.QueueItem]{
 			items:    state.Queue,
@@ -220,7 +215,6 @@ func (m appModel) openQueue() (tea.Model, tea.Cmd) {
 	// has been kept current by events since. A read here is the fallback for a
 	// speaker whose first read has not landed yet.
 	m, sweeping := m.restartSweepChain()
-	hint := restartListHint(m.queueSlot())
 	if state.QueueKnown {
 		return m, tea.Batch(sweeping, hint)
 	}
@@ -533,7 +527,7 @@ func (m appModel) applyQueueLoaded(msg queueLoadedMsg) (tea.Model, tea.Cmd) {
 	if !content.overflows() && !content.highlighting() {
 		return m, abandoned
 	}
-	m.queueGen = nextGen()
+	m.queueGen = panes.NextGen()
 	return m, tea.Batch(abandoned, listTick(m.queueGen))
 }
 
@@ -573,6 +567,6 @@ func (m appModel) applyModalSweepTick(msg modalSweepTickMsg) (tea.Model, tea.Cmd
 // would teach the reader to expect it, and the point is to be caught sight
 // of rather than watched for.
 func (m appModel) restartSweepChain() (appModel, tea.Cmd) {
-	m.sweepGen = nextGen()
+	m.sweepGen = panes.NextGen()
 	return m, modalSweepDue(m.sweepGen)
 }

@@ -85,6 +85,8 @@ type (
 	}
 )
 
+var _ listContent = favouritesContent{}
+
 // favouritesContent lists the favourites of one media type inside a modal.
 // everyKind holds every favourite; the list shows those of kind.
 type favouritesContent struct {
@@ -230,7 +232,7 @@ func (f favouritesContent) remove() (favouritesContent, tea.Cmd) {
 	f.cursor = f.restingRow(f.cursor)
 	f.listView = f.follow()
 
-	f.goingGen = nextGen()
+	f.goingGen = panes.NextGen()
 	gen := f.goingGen
 	return f, tea.Batch(
 		func() tea.Msg { return favouriteRemoveMsg{favourite: gone} },
@@ -268,7 +270,7 @@ func (f favouritesContent) restore() (favouritesContent, tea.Cmd) {
 	f.cursor = slices.IndexFunc(f.items, func(fav store.Favourite) bool { return fav.ID == back.ID })
 	f.listView = f.follow()
 
-	f.coming, f.comingGen = back.ID, nextGen()
+	f.coming, f.comingGen = back.ID, panes.NextGen()
 	gen := f.comingGen
 	cmds = append(cmds, tea.Tick(favouriteRemoveFade, func(time.Time) tea.Msg { return favouriteArrivedMsg{gen: gen} }))
 	return f, tea.Batch(cmds...)
@@ -438,8 +440,8 @@ func (f favouritesContent) ask(action startAction) tea.Cmd {
 // bumped edge cooling.
 func (f favouritesContent) animating() bool { return f.overflows() || f.bumping() }
 
-// hintReady holds the hint back while there are no rows for its keys.
-func (f favouritesContent) hintReady() bool { return f.note() == "" }
+// HoldsHint holds the hint back while there are no rows for its keys.
+func (f favouritesContent) HoldsHint() bool { return f.note() != "" }
 
 func (f favouritesContent) resized(rows, width int) tea.Model {
 	f.rows, f.width = rows, width

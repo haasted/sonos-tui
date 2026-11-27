@@ -36,7 +36,7 @@ func newMock() mockModel {
 	modal := panes.NewModal(favouritesContent{})
 	modal.Mode = panes.ModalFixed
 	modal.Color = favouritesBorderColor()
-	modal = modal.Open()
+	modal, _ = modal.Open() // no Hint, so no wait
 	modal.Content = favouritesContent{listView: listView[store.Favourite]{openedAt: time.Now()}}.loaded(
 		favouritesLoadedMsg{favourites: mockFavourites(), kind: store.FavouriteAlbum})
 	return mockModel{modal: modal, said: "esc or ctrl+c quits"}

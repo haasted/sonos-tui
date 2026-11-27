@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/haasted/sonos-tui/internal/ui/panes"
 )
 
 // Case: the queue left open with nothing pressed. Once the wait is up the hint
@@ -12,7 +14,7 @@ import (
 func TestQueueHint_ShowsAfterTheWait(t *testing.T) {
 	m := openedQueue(t, 40)
 
-	m = deliver(m, listHintDueMsg{gen: m.queueHintGen})
+	m = deliver(m, panes.HintDueMsg{Gen: m.queue.BorderGen()})
 
 	if !m.queue.NoticeShowing() {
 		t.Fatal("no hint after the queue sat open with nothing pressed")
@@ -23,7 +25,7 @@ func TestQueueHint_ShowsAfterTheWait(t *testing.T) {
 // keyboard, so the hint has nothing to offer them this time.
 func TestQueueHint_AKeyCancelsIt(t *testing.T) {
 	m := openedQueue(t, 40)
-	due := listHintDueMsg{gen: m.queueHintGen}
+	due := panes.HintDueMsg{Gen: m.queue.BorderGen()}
 
 	m = pressKey(m, "down")
 	m = deliver(m, due)
@@ -37,7 +39,7 @@ func TestQueueHint_AKeyCancelsIt(t *testing.T) {
 // player's does, rather than vanishing mid-sentence.
 func TestQueueHint_OneAlreadyShowingPlaysOut(t *testing.T) {
 	m := openedQueue(t, 40)
-	m = deliver(m, listHintDueMsg{gen: m.queueHintGen})
+	m = deliver(m, panes.HintDueMsg{Gen: m.queue.BorderGen()})
 
 	m = pressKey(m, "down")
 
@@ -50,7 +52,7 @@ func TestQueueHint_OneAlreadyShowingPlaysOut(t *testing.T) {
 // never land over the player.
 func TestQueueHint_DiesWithTheQueue(t *testing.T) {
 	m := openedQueue(t, 40)
-	due := listHintDueMsg{gen: m.queueHintGen}
+	due := panes.HintDueMsg{Gen: m.queue.BorderGen()}
 
 	m = pressKey(m, "esc")
 	m = deliver(m, due)
@@ -64,7 +66,7 @@ func TestQueueHint_DiesWithTheQueue(t *testing.T) {
 // open's must not fire into the second.
 func TestQueueHint_ReopeningStartsOneWait(t *testing.T) {
 	m := openedQueue(t, 40)
-	first := listHintDueMsg{gen: m.queueHintGen}
+	first := panes.HintDueMsg{Gen: m.queue.BorderGen()}
 	m = pressKey(pressKey(m, "esc"), "enter")
 
 	m = deliver(m, first)
@@ -72,7 +74,7 @@ func TestQueueHint_ReopeningStartsOneWait(t *testing.T) {
 		t.Fatal("the first open's wait fired into the second")
 	}
 
-	m = deliver(m, listHintDueMsg{gen: m.queueHintGen})
+	m = deliver(m, panes.HintDueMsg{Gen: m.queue.BorderGen()})
 	if !m.queue.NoticeShowing() {
 		t.Fatal("the second open's own wait did nothing")
 	}
@@ -82,7 +84,7 @@ func TestQueueHint_ReopeningStartsOneWait(t *testing.T) {
 func TestQueueHint_NotOverAnEmptyQueue(t *testing.T) {
 	m := openedQueue(t, 0)
 
-	m = deliver(m, listHintDueMsg{gen: m.queueHintGen})
+	m = deliver(m, panes.HintDueMsg{Gen: m.queue.BorderGen()})
 
 	if m.queue.NoticeShowing() {
 		t.Fatal("a hint over a queue with no tracks in it")
@@ -97,7 +99,7 @@ func TestQueueHint_NotWhileTheQueueLoads(t *testing.T) {
 	m.tabs.Items[0].Content = newSpeakerModel(context.Background(), device)
 	m = pressKey(resize(m), "enter")
 
-	m = deliver(m, listHintDueMsg{gen: m.queueHintGen})
+	m = deliver(m, panes.HintDueMsg{Gen: m.queue.BorderGen()})
 
 	if m.queue.NoticeShowing() {
 		t.Fatal("a hint over a queue still being read")
@@ -108,16 +110,16 @@ func TestQueueHint_NotWhileTheQueueLoads(t *testing.T) {
 // it has closed back into the border.
 func TestQueueHint_FramesRunWhileItShows(t *testing.T) {
 	m := openedQueue(t, 40)
-	model, frame := m.Update(listHintDueMsg{gen: m.queueHintGen})
+	model, frame := m.Update(panes.HintDueMsg{Gen: m.queue.BorderGen()})
 	m = model.(appModel)
 	if frame == nil {
 		t.Fatal("the hint showed with no frames to draw it")
 	}
 
-	if _, next := m.Update(listHintTickMsg{gen: m.queueHintGen}); next == nil {
+	if _, next := m.Update(panes.BorderTickMsg{Gen: m.queue.BorderGen()}); next == nil {
 		t.Fatal("the frames stopped while the hint was still showing")
 	}
-	if _, stale := m.Update(listHintTickMsg{gen: m.queueHintGen - 1}); stale != nil {
+	if _, stale := m.Update(panes.BorderTickMsg{Gen: m.queue.BorderGen() - 1}); stale != nil {
 		t.Fatal("a frame from an abandoned chain kept running")
 	}
 }

@@ -84,9 +84,10 @@ func (m simpleTabsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		case "?":
 			if m.hasModal {
-				m.modal = m.modal.Open()
+				var hint tea.Cmd
+				m.modal, hint = m.modal.Open()
 				m.resizes = 0
-				return m, nil
+				return m, hint
 			}
 		}
 	}

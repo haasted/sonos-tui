@@ -24,7 +24,7 @@ func TestModal_ClosedLeavesTheViewUntouched(t *testing.T) {
 // Case: the alt-screen property, which must depend on the mode and only apply
 // while open — a closed full-screen modal must not blank the terminal.
 func TestModal_AltScreenNeedsBothOpenAndFullScreen(t *testing.T) {
-	hover := panes.NewModal(nil).SetSize(80, 24).Open()
+	hover := panes.Opened(panes.NewModal(nil).SetSize(80, 24))
 	assert.False(t, hover.AltScreen(), "hovering must never claim the alt screen")
 
 	full := hover
@@ -36,7 +36,7 @@ func TestModal_AltScreenNeedsBothOpenAndFullScreen(t *testing.T) {
 // Case: hover mode, which must sit within the caller's frame and leave the
 // surrounding UI visible.
 func TestModal_HoverKeepsTheBackgroundVisible(t *testing.T) {
-	m := panes.NewModal(panes.StaticContent("modal body")).SetSize(80, 24).Open()
+	m := panes.Opened(panes.NewModal(panes.StaticContent("modal body")).SetSize(80, 24))
 
 	view := m.ViewOver(strings.Repeat("BACKGROUND ", 7))
 
@@ -47,7 +47,7 @@ func TestModal_HoverKeepsTheBackgroundVisible(t *testing.T) {
 // Case: full-screen mode, which draws onto a blank alternate screen and so
 // must pad the background out to the terminal itself.
 func TestModal_FullScreenFillsTheTerminal(t *testing.T) {
-	m := panes.NewModal(panes.StaticContent("body")).SetSize(60, 20).Open()
+	m := panes.Opened(panes.NewModal(panes.StaticContent("body")).SetSize(60, 20))
 	m.Mode = panes.ModalFullScreen
 
 	view := m.ViewOver("short")
@@ -58,7 +58,7 @@ func TestModal_FullScreenFillsTheTerminal(t *testing.T) {
 
 // Case: full screen, which must take the terminal whatever it contains.
 func TestModal_FullScreenIgnoresContentSize(t *testing.T) {
-	m := panes.NewModal(panes.StaticContent("tiny")).SetSize(120, 40).Open()
+	m := panes.Opened(panes.NewModal(panes.StaticContent("tiny")).SetSize(120, 40))
 	m.Mode = panes.ModalFullScreen
 
 	width, height := m.BoxSize()
@@ -71,8 +71,8 @@ func TestModal_FullScreenIgnoresContentSize(t *testing.T) {
 // take its whole allowance. Every row it does not need is a row of inline
 // frame growth avoided.
 func TestModal_HoverShrinksToItsContent(t *testing.T) {
-	small := panes.NewModal(panes.StaticContent("one\ntwo\nthree")).SetSize(120, 40).Open()
-	large := panes.NewModal(panes.StaticContent(strings.Repeat("a line of content\n", 40))).SetSize(120, 40).Open()
+	small := panes.Opened(panes.NewModal(panes.StaticContent("one\ntwo\nthree")).SetSize(120, 40))
+	large := panes.Opened(panes.NewModal(panes.StaticContent(strings.Repeat("a line of content\n", 40))).SetSize(120, 40))
 
 	_, smallHeight := small.BoxSize()
 	_, largeHeight := large.BoxSize()
@@ -85,7 +85,7 @@ func TestModal_HoverShrinksToItsContent(t *testing.T) {
 // Case: content wider than the allowance, which must be capped rather than
 // widening the box past what the terminal can show.
 func TestModal_HoverCapsWideContent(t *testing.T) {
-	m := panes.NewModal(panes.StaticContent(strings.Repeat("x", 500))).SetSize(120, 40).Open()
+	m := panes.Opened(panes.NewModal(panes.StaticContent(strings.Repeat("x", 500))).SetSize(120, 40))
 
 	width, _ := m.BoxSize()
 
@@ -98,7 +98,7 @@ func TestModal_HoverNeverExceedsTheTerminal(t *testing.T) {
 	// The narrow sizes matter most: they are below the minimum the clamp
 	// would otherwise impose, so the terminal has to win.
 	for _, size := range [][2]int{{20, 4}, {30, 6}, {40, 10}, {60, 16}, {80, 24}, {200, 60}} {
-		m := panes.NewModal(nil).SetSize(size[0], size[1]).Open()
+		m := panes.Opened(panes.NewModal(nil).SetSize(size[0], size[1]))
 
 		width, height := m.BoxSize()
 		assert.LessOrEqual(t, width, size[0], "modal wider than a %dx%d terminal", size[0], size[1])
@@ -110,7 +110,7 @@ func TestModal_HoverNeverExceedsTheTerminal(t *testing.T) {
 // the frame past the terminal.
 func TestModal_OversizedContentIsClipped(t *testing.T) {
 	tall := panes.StaticContent(strings.Repeat("line\n", 200))
-	m := panes.NewModal(tall).SetSize(80, 24).Open()
+	m := panes.Opened(panes.NewModal(tall).SetSize(80, 24))
 
 	_, height := m.BoxSize()
 	assert.Equal(t, height, lipgloss.Height(m.ViewOver("")))
@@ -119,7 +119,7 @@ func TestModal_OversizedContentIsClipped(t *testing.T) {
 // Case: esc, which the modal dismisses itself so every caller does not have to
 // reimplement it.
 func TestModal_EscapeClosesIt(t *testing.T) {
-	m := panes.NewModal(nil).SetSize(80, 24).Open()
+	m := panes.Opened(panes.NewModal(nil).SetSize(80, 24))
 
 	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 
@@ -129,7 +129,7 @@ func TestModal_EscapeClosesIt(t *testing.T) {
 // Case: any other message while open, which belongs to the content — the modal
 // must not swallow what it does not handle.
 func TestModal_ForwardsOtherMessagesToItsContent(t *testing.T) {
-	m := panes.NewModal(countingContent{}).SetSize(80, 24).Open()
+	m := panes.Opened(panes.NewModal(countingContent{}).SetSize(80, 24))
 
 	m, _ = m.Update(tea.KeyPressMsg{Code: 'x'})
 
@@ -166,7 +166,7 @@ func (c countingContent) View() tea.View { return tea.NewView("counting") }
 func TestModal_AHeavyBorderSwapsTheGlyphs(t *testing.T) {
 	m := panes.NewModal(panes.StaticContent("body"))
 	m.Mode = panes.ModalHover
-	m = m.SetSize(40, 12).Open()
+	m = panes.Opened(m.SetSize(40, 12))
 
 	resting := strings.Split(stripANSI(m.ViewOver(backdrop(40, 12))), "\n")
 
@@ -192,7 +192,7 @@ func TestModal_AHeavyBorderSwapsTheGlyphs(t *testing.T) {
 func TestModal_AnUnlitBorderIsUntouched(t *testing.T) {
 	m := panes.NewModal(panes.StaticContent("body"))
 	m.Mode = panes.ModalHover
-	m = m.SetSize(40, 12).Open()
+	m = panes.Opened(m.SetSize(40, 12))
 
 	plain := stripANSI(m.ViewOver(backdrop(40, 12)))
 	for _, heavy := range []string{"━", "┃", "┏", "┓", "┗", "┛"} {

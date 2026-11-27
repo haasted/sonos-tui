@@ -76,7 +76,8 @@ func (m appModel) openFavourites() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	m.favourites = m.favourites.Open()
+	var hint tea.Cmd
+	m.favourites, hint = m.favourites.Open()
 	m.favourites.Content = favouritesContent{
 		listView: listView[store.Favourite]{
 			rows:     m.favourites.ContentRows(),
@@ -87,7 +88,6 @@ func (m appModel) openFavourites() (tea.Model, tea.Cmd) {
 	}
 
 	m, sweeping := m.restartSweepChain()
-	hint := restartListHint(m.favouritesSlot())
 	return m, tea.Batch(sweeping, hint, loadFavourites(m.ctx, m.db))
 }
 
@@ -162,8 +162,7 @@ func (m appModel) applyFavouriteAction(msg favouriteActionMsg) (tea.Model, tea.C
 	playable := sonos.Playable{URI: fav.URI, Metadata: fav.Metadata, Title: fav.Title}
 	if action == startPlay || action == startPlayShuffled {
 		m.favourites = m.favourites.Close()
-		slot := m.favouritesSlot()
-		*slot.pulse, *slot.hint = nextGen(), nextGen()
+		m.favouritesGen = panes.NextGen()
 	}
 	return m, startPlayable(speaker, playable, action, station)
 }
@@ -258,8 +257,9 @@ func (m appModel) applyFavouriteStored(msg favouriteStoredMsg) (tea.Model, tea.C
 		return m, storeSaying(m.ctx, m.db, favs, func(int) string { return text })
 	case len(msg.rows):
 		m.marking.Content = markContent{rows: msg.rows}
-		m.marking = m.marking.Open()
-		return m, nil
+		var hint tea.Cmd
+		m.marking, hint = m.marking.Open()
+		return m, hint
 	}
 	text := fmt.Sprintf(favouriteOtherMarked, favouriteNouns[fresh[0].fav.Kind])
 	return m, storeSaying(m.ctx, m.db, []store.Favourite{fresh[0].fav}, func(int) string { return text })

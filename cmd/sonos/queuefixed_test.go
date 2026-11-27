@@ -46,7 +46,7 @@ func TestQueueFixed_TheBoxDoesNotChangeWithTheWidestTitle(t *testing.T) {
 // Case: where the box sits. Top-aligned, so it does not drift down the
 // screen as its content changes -- and it cannot, its size being fixed.
 func TestQueueFixed_TheBoxSitsAtTheTop(t *testing.T) {
-	modal := fixedQueueModal(5).Open()
+	modal := opened(fixedQueueModal(5))
 	backdrop := strings.Repeat("background\n", 30)
 
 	over := strings.Split(modal.ViewOver(backdrop), "\n")
@@ -144,4 +144,10 @@ func TestQueueFixed_AWaitOutlivingTheModalStartsNothing(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("a closed modal kept the chain alive")
 	}
+}
+
+// opened is the modal open, without the wait for its hint.
+func opened(m panes.Modal) panes.Modal {
+	m, _ = m.Open()
+	return m
 }

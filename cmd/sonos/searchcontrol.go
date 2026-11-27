@@ -85,7 +85,8 @@ func (m appModel) openSearch() (tea.Model, tea.Cmd) {
 	if m.cloud != nil && !m.cloud.SignedIn() {
 		return m.openSignIn(followSearch)
 	}
-	m.search = m.search.Open()
+	var hint tea.Cmd
+	m.search, hint = m.search.Open()
 	content, _ := m.search.Content.(searchContent)
 	content.listView.openedAt = time.Now()
 	content = content.resized(m.search.ContentRows(), m.search.ContentColumns()).(searchContent)
@@ -98,7 +99,6 @@ func (m appModel) openSearch() (tea.Model, tea.Cmd) {
 	m.search.Content = content
 
 	m, sweeping := m.restartSweepChain()
-	hint := restartListHint(m.searchSlot())
 	var warm tea.Cmd
 	if m.classifier != nil {
 		warm = warmClassifier(m.ctx, m.classifier)
@@ -132,7 +132,7 @@ func (m appModel) applySearchAsk(msg searchAskMsg) (tea.Model, tea.Cmd) {
 		device = speaker.device
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
-	m.searchCancel, m.searchRun = cancel, nextGen()
+	m.searchCancel, m.searchRun = cancel, panes.NextGen()
 	m.search.Content = content.searching(msg.query)
 	search := runSearch(ctx, m.cloud, device, m.localHousehold, msg.query, m.searchRun)
 	if m.classifier == nil {
@@ -219,8 +219,7 @@ func (m appModel) applySearchAction(msg searchActionMsg) (tea.Model, tea.Cmd) {
 // ends the chains that ran while it was open.
 func (m appModel) closeSearch() appModel {
 	m.search = m.search.Close()
-	slot := m.searchSlot()
-	*slot.pulse, *slot.hint = nextGen(), nextGen()
+	m.searchGen = panes.NextGen()
 	return m
 }
 

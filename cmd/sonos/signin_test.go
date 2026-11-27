@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/haasted/sonos-tui/internal/sonoscloud"
+	"github.com/haasted/sonos-tui/internal/ui/panes"
 )
 
 // Case: an email and a password typed, q and ? among them. They are text:
@@ -173,11 +174,11 @@ func TestSignIn_TheQueryAskedSignedOutRunsAfterTheSignIn(t *testing.T) {
 // pressed first. Only the first shows the hint in its border.
 func TestSignIn_TheHintComesAfterAWait(t *testing.T) {
 	m := pressKey(searchModel(t, &fakeCloud{}), "s")
-	waited := deliver(m, signInHintDueMsg{gen: m.signInGen})
+	waited := deliver(m, panes.HintDueMsg{Gen: m.signIn.BorderGen()})
 	assert.True(t, waited.signIn.NoticeShowing())
 
 	typed := pressKey(m, "a")
-	typed = deliver(typed, signInHintDueMsg{gen: m.signInGen})
+	typed = deliver(typed, panes.HintDueMsg{Gen: m.signIn.BorderGen()})
 	assert.False(t, typed.signIn.NoticeShowing(), "the hint came though a key was pressed")
 }
 

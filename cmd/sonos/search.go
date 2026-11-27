@@ -50,6 +50,8 @@ type searchActionMsg struct {
 	from   *albumStart
 }
 
+var _ listContent = searchContent{}
+
 // searchContent is the search modal: a box for the query, a row of the result
 // types, and the results of the type in view, or an artist or album stepped
 // into from them. At the results, listView's filtering flag says the query box
@@ -273,8 +275,8 @@ func (s searchContent) show() searchContent {
 // bumped edge cooling.
 func (s searchContent) animating() bool { return s.overflows() || s.bumping() }
 
-// hintReady holds the hint back while there are no rows for its keys.
-func (s searchContent) hintReady() bool { return s.note() == "" }
+// HoldsHint holds the hint back while there are no rows for its keys.
+func (s searchContent) HoldsHint() bool { return s.note() != "" }
 
 func (s searchContent) resized(rows, width int) tea.Model {
 	s.rows, s.width = rows-searchBoxRows, width

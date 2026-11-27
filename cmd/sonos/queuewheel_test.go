@@ -5,6 +5,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/haasted/sonos-tui/internal/ui/panes"
 )
 
 // Case: one notch of the wheel. It moves the cursor exactly as the arrow key
@@ -182,7 +184,7 @@ func TestQueueWheel_TheMouseIsAskedForOnlyOverTheQueue(t *testing.T) {
 // keypress is, and cancels it.
 func TestQueueWheel_ANotchCancelsTheHint(t *testing.T) {
 	m := openedQueue(t, 40)
-	due := listHintDueMsg{gen: m.queueHintGen}
+	due := panes.HintDueMsg{Gen: m.queue.BorderGen()}
 
 	m = deliver(m, tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 	m = deliver(m, due)

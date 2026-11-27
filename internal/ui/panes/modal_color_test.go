@@ -14,7 +14,7 @@ import (
 // Case: a modal given its own border colour, so two modals can be told apart.
 // The border must be drawn in it, and the default must stay as it was.
 func TestModal_DrawsItsBorderInItsOwnColour(t *testing.T) {
-	plain := panes.NewModal(panes.StaticContent("body")).SetSize(60, 20).Open()
+	plain := panes.Opened(panes.NewModal(panes.StaticContent("body")).SetSize(60, 20))
 	rose := plain
 	rose.Color = lipgloss.Color("#F472B6")
 
@@ -26,7 +26,7 @@ func TestModal_DrawsItsBorderInItsOwnColour(t *testing.T) {
 // row between the corners must draw its left rune in the light's colour, and
 // the right side must stay at rest.
 func TestModal_LightsAVerticalSide(t *testing.T) {
-	m := panes.NewModal(panes.StaticContent("body")).SetSize(60, 20).Open()
+	m := panes.Opened(panes.NewModal(panes.StaticContent("body")).SetSize(60, 20))
 	m.Light = func(edge panes.ModalEdge, _ float32) panes.BorderCell {
 		if edge == panes.ModalLeft {
 			return panes.BorderCell{Color: lipgloss.Color("#FF0000")}

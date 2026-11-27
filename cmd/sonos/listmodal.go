@@ -1,6 +1,6 @@
 // How the application drives a list modal, whichever list it holds: the
-// repaint chain behind its arrows and pulses, the key hint, the wheel, and
-// its size. listview.go holds the list itself.
+// repaint chain behind its arrows and pulses, the wheel, and its size.
+// listview.go holds the list itself; panes.Modal holds the key hint.
 package main
 
 import (
@@ -11,42 +11,30 @@ import (
 	"github.com/haasted/sonos-tui/internal/ui/panes"
 )
 
-// listHintDelay is longer than the player's hint: the reader has just opened
-// something and is reading it, not looking at a screen already taken in.
-const listHintDelay = 5 * time.Second
-
 // listContent is what a list modal holds, and what the application needs
 // from it without knowing which list it is.
 type listContent interface {
 	tea.Model
 	animating() bool // something on screen moves, so it needs frames
 	bumping() bool   // an end is lit, which a fresh chain must carry
+	panes.HintHolder // no rows yet for the hinted keys to act on
 	borderLight() panes.BorderLight
-	hintReady() bool // there are rows for the hinted keys to act on
-	typing() bool    // the filter box is open, so a key is text
+	typing() bool // the filter box is open, so a key is text
 	resized(rows, width int) tea.Model
 }
 
-// listSlot is one list modal and the two chains that run while it is open:
-// the repaint behind its arrows and pulses, and its key hint. The pointers
-// reach into the appModel the slot was taken from, so a method takes its
-// slots from its own receiver, never from a caller.
+// listSlot is one list modal and the repaint chain behind its arrows and
+// pulses. The pointers reach into the appModel the slot was taken from, so a
+// method takes its slots from its own receiver, never from a caller.
 type listSlot struct {
 	modal *panes.Modal
 	pulse *int
-	hint  *int
 	help  helpTable // what "?" shows over it
 }
 
-// listTickMsg is one frame of a list's repaint chain. listHintDueMsg says a
-// list has been open listHintDelay with no key pressed, and listHintTickMsg
-// is one frame of the hint once it shows. Generations are unique across the
-// process, so the generation alone says which list a message is for.
-type (
-	listTickMsg     struct{ gen int }
-	listHintDueMsg  struct{ gen int }
-	listHintTickMsg struct{ gen int }
-)
+// listTickMsg is one frame of a list's repaint chain. Generations are unique
+// across the process, so the generation alone says which list it is for.
+type listTickMsg struct{ gen int }
 
 // listClickMsg is a click on a line of a list modal's content, counted from
 // the top of its heading, and when it came.
@@ -59,29 +47,21 @@ func listTick(gen int) tea.Cmd {
 	return tea.Tick(listPulseInterval, func(time.Time) tea.Msg { return listTickMsg{gen: gen} })
 }
 
-func listHintDue(gen int) tea.Cmd {
-	return tea.Tick(listHintDelay, func(time.Time) tea.Msg { return listHintDueMsg{gen: gen} })
-}
-
-func listHintTick(gen int, every time.Duration) tea.Cmd {
-	return tea.Tick(every, func(time.Time) tea.Msg { return listHintTickMsg{gen: gen} })
-}
-
 // listSlots are every list modal, in the order they are drawn.
 func (m *appModel) listSlots() []listSlot {
 	return []listSlot{m.queueSlot(), m.favouritesSlot(), m.searchSlot()}
 }
 
 func (m *appModel) queueSlot() listSlot {
-	return listSlot{modal: &m.queue, pulse: &m.queueGen, hint: &m.queueHintGen, help: queueHelp}
+	return listSlot{modal: &m.queue, pulse: &m.queueGen, help: queueHelp}
 }
 
 func (m *appModel) favouritesSlot() listSlot {
-	return listSlot{modal: &m.favourites, pulse: &m.favouritesGen, hint: &m.favouritesHintGen, help: favouritesHelp}
+	return listSlot{modal: &m.favourites, pulse: &m.favouritesGen, help: favouritesHelp}
 }
 
 func (m *appModel) searchSlot() listSlot {
-	return listSlot{modal: &m.search, pulse: &m.searchGen, hint: &m.searchHintGen, help: searchHelp}
+	return listSlot{modal: &m.search, pulse: &m.searchGen, help: searchHelp}
 }
 
 // listSweeping reports whether the opening light is still going round any
@@ -112,7 +92,7 @@ func (m appModel) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	retireListHint(slot)
+	*slot.modal = slot.modal.RetireHint()
 	if msg.String() == "?" && !m.listTyping() {
 		return m.openHelp(slot.help)
 	}
@@ -120,8 +100,7 @@ func (m appModel) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	modal, cmd := slot.modal.Update(msg)
 	*slot.modal = modal
 	if !modal.IsOpen() {
-		*slot.pulse = nextGen() // the chains die with the list
-		*slot.hint = nextGen()
+		*slot.pulse = panes.NextGen() // the chain dies with the list
 		return m, cmd
 	}
 	if content, ok := modal.Content.(listContent); ok && content.bumping() {
@@ -148,7 +127,7 @@ func (m appModel) applyListWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 	if !ok || !m.listTakesTheWheel() {
 		return m, nil
 	}
-	retireListHint(slot)
+	*slot.modal = slot.modal.RetireHint()
 
 	modal, cmd := slot.modal.Update(msg)
 	*slot.modal = modal
@@ -169,7 +148,7 @@ func (m appModel) applyListClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 	if !inside {
 		return m, nil
 	}
-	retireListHint(slot)
+	*slot.modal = slot.modal.RetireHint()
 
 	modal, cmd := slot.modal.Update(listClickMsg{line: line, at: time.Now()})
 	*slot.modal = modal
@@ -188,7 +167,7 @@ func (m appModel) listTakesTheWheel() bool {
 // A bump on a list that fits has no chain to ride, and taking a generation
 // each time is what keeps exactly one of them alive.
 func restartListChain(slot listSlot) tea.Cmd {
-	*slot.pulse = nextGen()
+	*slot.pulse = panes.NextGen()
 	return listTick(*slot.pulse)
 }
 
@@ -204,62 +183,6 @@ func (m appModel) applyListTick(msg listTickMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, nil
-}
-
-// restartListHint starts the wait for the hint afresh, abandoning any wait or
-// frames already running. Every open of a list begins one.
-func restartListHint(slot listSlot) tea.Cmd {
-	*slot.hint = nextGen()
-	return listHintDue(*slot.hint)
-}
-
-// retireListHint cancels a hint still waiting, because a key was pressed. One
-// already on the border plays out, as the player's hint does.
-func retireListHint(slot listSlot) {
-	if !slot.modal.NoticeShowing() {
-		*slot.hint = nextGen()
-	}
-}
-
-// applyListHintDue sets the hint into the list's bottom border, unless there
-// are no rows yet for the keys to act on.
-func (m appModel) applyListHintDue(msg listHintDueMsg) (tea.Model, tea.Cmd) {
-	for _, slot := range m.listSlots() {
-		if *slot.hint != msg.gen || !slot.modal.IsOpen() {
-			continue
-		}
-		if content, ok := slot.modal.Content.(listContent); !ok || !content.hintReady() {
-			return m, nil
-		}
-		*slot.modal = slot.modal.Notify(panes.NoticeMsg{
-			Level: panes.NoticeInfo, Text: hintText, Entrance: panes.NoticeBloom,
-		})
-		return m, listHintTick(msg.gen, slot.modal.NoticeInterval())
-	}
-	return m, nil
-}
-
-// applyListHintTick repaints the hint until it has closed back into the border.
-func (m appModel) applyListHintTick(msg listHintTickMsg) (tea.Model, tea.Cmd) {
-	for _, slot := range m.listSlots() {
-		if *slot.hint == msg.gen && slot.modal.IsOpen() && slot.modal.NoticeShowing() {
-			return m, listHintTick(msg.gen, slot.modal.NoticeInterval())
-		}
-	}
-	return m, nil
-}
-
-// noticeOnList shows a notice in the open list modal's bottom border, where
-// the reader is looking. The tab row it would otherwise go to is under the
-// modal. It rides the hint's chain, which a notice replaces.
-func (m appModel) noticeOnList(msg panes.NoticeMsg) (tea.Model, tea.Cmd) {
-	slot, ok := m.openList()
-	if !ok {
-		return m, nil
-	}
-	*slot.hint = nextGen()
-	*slot.modal = slot.modal.Notify(msg)
-	return m, listHintTick(*slot.hint, slot.modal.NoticeInterval())
 }
 
 // resizeLists sizes every list modal to the terminal and tells each list how
