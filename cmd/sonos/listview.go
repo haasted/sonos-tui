@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/haasted/sonos-tui/internal/ui/flashsweep"
 	"github.com/haasted/sonos-tui/internal/ui/panes"
@@ -429,7 +430,7 @@ func (l listView[T]) drawRow(index int, first, second string, widths [2]int, sty
 	if index == l.cursor && !hideCursor {
 		mark = listCursorGlyph
 	}
-	body := fmt.Sprintf("%s %s  %s", mark, padRight(clip(first, widths[0]), widths[0]), clip(second, widths[1]))
+	body := fmt.Sprintf("%s %s  %s", mark, padRight(ansi.Truncate(first, widths[0], "…"), widths[0]), ansi.Truncate(second, widths[1], "…"))
 
 	// The arrow column exists only where the list overflows, so a short list
 	// draws no trailing space and the modal still shrinks to it.
@@ -489,31 +490,14 @@ func fitHeading(parts []headingPart, width int) []headingPart {
 		room := width - total(parts[:last]) - lipgloss.Width(headingSeparator)
 		if room > headingShortest { // the ellipsis takes one of the columns
 			name := strings.TrimPrefix(parts[last].text, headingSeparator)
-			parts[last].text = headingSeparator + clip(name, room)
+			parts[last].text = headingSeparator + ansi.Truncate(name, room, "…")
 		}
 	}
 	for width > 0 && len(parts) > 1 && total(parts) > width {
 		parts = parts[:len(parts)-1]
 	}
 	if width > 0 && total(parts) > width {
-		parts[0].text = clip(parts[0].text, width)
+		parts[0].text = ansi.Truncate(parts[0].text, width, "…")
 	}
 	return parts
-}
-
-// clip shortens to a display width, marking the cut. It walks runes rather
-// than bytes: track titles carry accents, and half a rune is not a character.
-func clip(s string, width int) string {
-	if lipgloss.Width(s) <= width {
-		return s
-	}
-	kept, total := []rune(nil), 0
-	for _, r := range s {
-		w := lipgloss.Width(string(r))
-		if total+w > width-1 {
-			break
-		}
-		kept, total = append(kept, r), total+w
-	}
-	return string(kept) + "…"
 }

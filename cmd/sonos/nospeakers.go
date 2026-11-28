@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/haasted/sonos-tui/internal/sonos"
 )
 
@@ -57,7 +59,7 @@ func noSpeakersText(done discoveryDoneMsg) string {
 	}
 	lines = append(lines, noSpeakersLogHint)
 	for i, line := range lines {
-		lines[i] = clip(line, minTerminalWidth)
+		lines[i] = ansi.Truncate(line, minTerminalWidth, "…")
 	}
 	return strings.Join(lines, "\n")
 }

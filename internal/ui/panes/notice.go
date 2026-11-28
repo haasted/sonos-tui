@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/haasted/sonos-tui/internal/ui/flashsweep"
 	"github.com/haasted/sonos-tui/internal/ui/theme"
@@ -267,7 +268,7 @@ func (n notice) render(run string) string {
 	strength := n.strength()
 
 	width := lipgloss.Width(run)
-	label := truncate(n.label(), width-noticeLead)
+	label := ansi.Truncate(n.label(), width-noticeLead, "…")
 
 	// Centred where there is room, and otherwise pushed as far left as the
 	// minimum lead allows: a long notice keeps its text rather than losing
@@ -312,32 +313,6 @@ func (n notice) body(label string, strength float64) string {
 	default:
 		return r.Close(label, float32(since-open-noticeHold)/float32(noticeFade))
 	}
-}
-
-// truncate clips to a display width, marking the cut with an ellipsis. It
-// walks runes rather than bytes: room names carry æ, ø and å, and slicing a
-// multi-byte rune in half would corrupt the output rather than shorten it.
-func truncate(s string, width int) string {
-	if lipgloss.Width(s) <= width {
-		return s
-	}
-	if width < 1 {
-		return ""
-	}
-
-	var (
-		kept  []rune
-		total int
-	)
-	for _, r := range s {
-		w := lipgloss.Width(string(r))
-		if total+w > width-1 { // leave a column for the ellipsis
-			break
-		}
-		kept = append(kept, r)
-		total += w
-	}
-	return string(kept) + "…"
 }
 
 // noticeStyle fades the level's colour toward the divider's resting tone, so
