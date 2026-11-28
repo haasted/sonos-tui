@@ -159,6 +159,28 @@ var searchHelp = helpTable{
 	},
 }
 
+// groupingHelp is what "?" shows over the grouping. g closes the modal, as it
+// opened it, so g never gets to the list as "to the top".
+var groupingHelp = helpTable{
+	{
+		{"Group with", []helpKey{
+			{"", "put speakers in a group with this room,"},
+			{"", "or take them out"},
+			{"↑ ↓  k j", "move a row"},
+			{"home", "to the top"},
+			{"end  G", "to the end"},
+			{"s  →", "in or out of the group, then down a row"},
+			{"g  esc", "close"},
+		}},
+		{"Changes", []helpKey{
+			{"", "go to the speakers at once:"},
+			{"", "there is nothing to apply and no undo"},
+			{"", "a row shows its change before the"},
+			{"", "speakers confirm it"},
+		}},
+	},
+}
+
 // helpContent renders one shortcut table as modal content. Which table it
 // holds is the caller's choice, so the popup shows the keys that work where
 // the reader is rather than every key the program has.

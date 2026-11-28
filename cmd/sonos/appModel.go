@@ -162,6 +162,7 @@ func newAppModel(ctx context.Context, events *sonos.EventManager, cached []sonos
 	// changes under the reader, so it can fit itself to what it holds.
 	grouping := panes.NewModal(groupContent{})
 	grouping.Mode = panes.ModalHover
+	grouping.Hint = groupingHint
 
 	// Hovering over the queue, and in the favourites' colour: it is about
 	// marking one.
@@ -486,9 +487,13 @@ func (m appModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The queue modal claims the keyboard the same way, and takes the
 		// arrow keys with it: up and down scroll the list, not the volume.
 		if m.grouping.IsOpen() {
-			if msg.String() == "g" {
+			switch msg.String() {
+			case "g":
 				m.grouping = m.grouping.Close()
 				return m, nil
+			case "?":
+				m.grouping = m.grouping.RetireHint()
+				return m.openHelp(groupingHelp)
 			}
 			grouping, cmd := m.grouping.Update(msg)
 			m.grouping = grouping
@@ -983,7 +988,7 @@ func (m appModel) openHelp(table helpTable) (appModel, tea.Cmd) {
 // a hint. Generations are unique, so only the modal whose chain it is acts.
 func (m appModel) applyBorderChain(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
-	for _, modal := range []*panes.Modal{&m.queue, &m.favourites, &m.search, &m.signIn, &m.settings} {
+	for _, modal := range []*panes.Modal{&m.queue, &m.favourites, &m.search, &m.signIn, &m.settings, &m.grouping} {
 		var cmd tea.Cmd
 		*modal, cmd = modal.Update(msg)
 		cmds = append(cmds, cmd)

@@ -14,6 +14,10 @@ import (
 	"github.com/haasted/sonos-tui/internal/ui/theme"
 )
 
+// groupingHint is what the border says after a wait with no key. It is short,
+// as the box is only as wide as its room names.
+const groupingHint = "? for help"
+
 // groupRow is one speaker the room could be grouped with, and whether it is
 // to be. Picked means IN THE GROUP, so a row starts picked when the speaker
 // is already playing with this room: the list is the group as it would be,

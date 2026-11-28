@@ -126,12 +126,12 @@ var helpLayers = map[string]struct {
 	"queue.go":      {"queue", queueHelp},
 	"favourites.go": {"favourites", favouritesHelp},
 	"search.go":     {"search", searchHelp},
+	"grouping.go":   {"grouping", groupingHelp},
 }
 
 // helpLayersWithoutAPopup are files whose bindings no popup documents yet,
 // with the reason, so the gap is logged rather than hidden.
 var helpLayersWithoutAPopup = map[string]string{
-	"grouping.go":    "the grouping modal has no table of its own, and takes ? before the player's handler sees it",
 	"markchooser.go": "the chooser is two rows, moved with the queue's keys and closed with enter or esc",
 	"signin.go":      "the sign-in names its two keys in a hint in its border, and its fields take ? as text",
 }
