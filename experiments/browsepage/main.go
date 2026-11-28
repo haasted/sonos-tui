@@ -1,11 +1,12 @@
 // Command browsepage tries out how a service's browse page is drawn, with
-// made-up entries only: the library's stack, then the rails of picks, which
-// 1, 2 and 3 draw in three ways to compare.
+// made-up entries only: the library as a grid, then the rails of picks,
+// which 2 and 3 draw as rails or as teaser grids.
 package main
 
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -21,10 +22,9 @@ const sectionGap = 1
 // the page scrolls to keep it in view.
 type pageContent struct {
 	sections []pageSection
-	focus    int       // the section with the cursor
-	mode     railMode  // how the rails are drawn
-	shows    indicator // how the paged rail with the cursor says where it is
-	top      int       // the first line in view
+	focus    int      // the section with the cursor
+	mode     railMode // how the rails are drawn
+	top      int      // the first line in view
 	width    int
 	rows     int
 }
@@ -50,7 +50,7 @@ func main() {
 }
 
 func newPage() pageModel {
-	modal := panes.NewModal(newContent(railsFolded))
+	modal := panes.NewModal(newContent(railsRail))
 	modal.Mode = panes.ModalFixed
 	modal, _ = modal.Open()
 	return pageModel{modal: modal}
@@ -58,10 +58,9 @@ func newPage() pageModel {
 
 // newContent is the page with the library first and the rails drawn in mode.
 func newContent(mode railMode) pageContent {
-	library := gridSection{grid: stackGrid{title: "Your Apple Music Library", entries: libraryEntries}}
-	sections := []pageSection{library}
+	sections := []pageSection{librarySection()}
 	for _, r := range madeUpRails {
-		sections = append(sections, railSection(r, mode))
+		sections = append(sections, pickSection(r, mode))
 	}
 	return pageContent{sections: sections, mode: mode}
 }
@@ -76,64 +75,51 @@ func (m pageModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.modal = m.modal.SetSize(msg.Width, msg.Height-1)
 		m.modal.Content = content.sized(m.modal.ContentColumns(), m.modal.ContentRows()).scrolled()
 	case tea.KeyMsg:
-		switch key := msg.String(); key {
+		switch msg.String() {
 		case "q", "ctrl+c", "esc":
 			return m, tea.Quit
-		case "1", "2", "3":
-			next := newContent(railMode(key[0]-'0')).sized(content.width, content.rows)
-			m.modal.Content, m.said = next.showing(content.shows), ""
-		case "i":
-			m.modal.Content = content.showing((content.shows + 1) % indicators)
+		case "2", "3":
+			mode := railMode(msg.String()[0] - '0')
+			m.modal.Content, m.said = newContent(mode).sized(content.width, content.rows), ""
 		case "enter":
-			m.said = content.sections[content.focus].enter() // empty on a heading, which opens
-			m.modal.Content = content.move(key).scrolled()
+			m.said = content.sections[content.focus].enter()
 		default:
-			m.modal.Content = content.move(key).scrolled()
+			m.modal.Content = content.move(msg).scrolled()
 		}
 	}
 	return m, nil
 }
 
-// showing sets how the paged rails say where they are.
-func (c pageContent) showing(shows indicator) pageContent {
-	c.shows = shows
-	c.sections = append([]pageSection(nil), c.sections...)
-	for i, s := range c.sections {
-		if r, ok := s.(pagedRail); ok {
-			r.indicator = shows
-			c.sections[i] = r
-		}
-	}
-	return c
-}
-
 // sized gives the page and each of its sections the room they have.
 func (c pageContent) sized(width, rows int) pageContent {
 	c.width, c.rows = width, rows
-	c.sections = append([]pageSection(nil), c.sections...)
+	c.sections = slices.Clone(c.sections)
 	for i, s := range c.sections {
 		c.sections[i] = s.resized(width)
 	}
 	return c
 }
 
-// move hands key to the section with the cursor. A key it does not take,
-// up or down, moves the cursor into the section above or below.
-func (c pageContent) move(key string) pageContent {
-	c.sections = append([]pageSection(nil), c.sections...)
-	s, handled := c.sections[c.focus].update(key)
-	c.sections[c.focus] = s
-	if handled {
+// move hands msg to the section with the cursor, or, when it would leave
+// that section, moves the cursor into the one above or below.
+func (c pageContent) move(msg tea.KeyMsg) pageContent {
+	c.sections = slices.Clone(c.sections)
+	s := c.sections[c.focus]
+	if !s.leaves(msg) {
+		c.sections[c.focus] = s.update(msg)
 		return c
 	}
-	column := s.column()
-	switch {
-	case isKey(key, "down", "j") && c.focus < len(c.sections)-1:
-		c.focus++
-		c.sections[c.focus] = c.sections[c.focus].arrive(false, column)
-	case isKey(key, "up", "k") && c.focus > 0:
-		c.focus--
-		c.sections[c.focus] = c.sections[c.focus].arrive(true, column)
+	switch msg.String() {
+	case "down", "j":
+		if c.focus < len(c.sections)-1 {
+			c.focus++
+			c.sections[c.focus] = c.sections[c.focus].arrive(false, s.column())
+		}
+	case "up", "k":
+		if c.focus > 0 {
+			c.focus--
+			c.sections[c.focus] = c.sections[c.focus].arrive(true, s.column())
+		}
 	}
 	return c
 }
@@ -147,7 +133,7 @@ func (c pageContent) layout() (lines []string, cursor int) {
 		if i == c.focus {
 			cursor = len(lines) + s.cursorLine()
 		}
-		lines = append(lines, s.lines(c.width, i == c.focus)...)
+		lines = append(lines, strings.Split(s.view(i == c.focus), "\n")...)
 	}
 	return lines, cursor
 }
@@ -180,27 +166,11 @@ func (c pageContent) View() tea.View {
 
 func (m pageModel) View() tea.View {
 	content, _ := m.modal.Content.(pageContent)
-	modes := map[railMode]string{railsFolded: "1 folded", railsPaged: "2 paged", railsTeaser: "3 teaser"}
-	shows := map[indicator]string{indicatorNumbers: "numbers", indicatorArrows: "arrows", indicatorDots: "dots"}
+	modes := map[railMode]string{railsRail: "2 rails", railsTeaser: "3 teasers"}
 	status := lipgloss.NewStyle().Faint(true).Render(fmt.Sprintf(
-		"rails: %s (1 2 3) · position: %s (i) · arrows/hjkl move · enter acts · q quits   %s",
-		modes[content.mode], shows[content.shows], m.said))
+		"picks: %s (2 3) · arrows/hjkl move · enter acts · q quits   %s", modes[content.mode], m.said))
 	backdrop := strings.Repeat("\n", max(m.height-2, 0))
 	v := tea.NewView(m.modal.ViewOver(lipgloss.NewStyle().Width(m.width).Render(backdrop)) + "\n" + status)
 	v.AltScreen = true
 	return v
-}
-
-// keyPress is the key message for a key's name, for handing a key on to a
-// component that reads messages.
-func keyPress(name string) tea.KeyMsg {
-	codes := map[string]rune{
-		"up": tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft, "right": tea.KeyRight,
-		"home": tea.KeyHome, "end": tea.KeyEnd, "enter": tea.KeyEnter,
-	}
-	if code, ok := codes[name]; ok {
-		return tea.KeyPressMsg{Code: code}
-	}
-	r := []rune(name)[0]
-	return tea.KeyPressMsg{Code: r, Text: name}
 }

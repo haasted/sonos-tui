@@ -35,11 +35,12 @@ production code never imports from here.
   from `cmd/sonos` (it is package `main` there and cannot be imported); the
   favourites are made up, with real Apple Music ids, and nothing plays. See
   `make browse-mock`.
-- `browsepage/` — tries out how a service's browse page is drawn, with
-  made-up entries only: the library's stack as a matrix of up to three
-  columns, then rails of picks shaped as a service's are. `1`, `2` and `3`
-  draw the rails as folded headings, as pages of four turned sideways, or as
-  a teaser grid with "view all". See `make browse-page`.
+- `browsepage/` — a service's browse page drawn with the `internal/ui`
+  components `grid`, `rail` and `dots`, from made-up entries only: the
+  library as a grid, then rails of picks shaped as a service's are. `2` draws
+  the picks as rails, `3` as teaser grids with "view all". The page around
+  the components (moving between sections, scrolling) lives only here so
+  far. See `make browse-page`.
 - `coverart/` — evaluates `github.com/blacktop/go-termimg` and
   `github.com/BourgeoisBear/rasterm` for rendering album art in the terminal.
   Runs against fixture images in `data/`, no live speaker calls.

@@ -70,7 +70,7 @@ demo-client: ## Record demos/client.gif from demos/client.tape with vhs (needs s
 	@command -v vhs >/dev/null || { echo "vhs is not installed: https://github.com/charmbracelet/vhs"; exit 1; }
 	vhs demos/client.tape
 
-browse-page: ## Try out drawing a service's browse page, with made-up entries
+browse-page: ## Try out a service's browse page, drawn with the grid and rail components
 	cd experiments && go run ./browsepage
 
 browse-mock: ## A mock-up of the favourites modal with made-up favourites, to try out browsing into one
