@@ -1,4 +1,4 @@
-.PHONY: build fmt fmt-check vet tidy-check test test-verbose test-race test-live run run-logs run-logfile run-nocache db queue-events notify-capture discover-probe music-services browse-mock demo-client uitest worktrees tidy adr-html help
+.PHONY: build fmt fmt-check vet tidy-check test test-verbose test-race test-live run run-logs run-logfile run-nocache db queue-events notify-capture discover-probe music-services browse-mock browse-page demo-client uitest worktrees tidy adr-html help
 
 .DEFAULT_GOAL := help
 
@@ -69,6 +69,9 @@ music-services: ## List the music services one speaker offers (MUSIC_ARGS=-ip=<a
 demo-client: ## Record demos/client.gif from demos/client.tape with vhs (needs speakers)
 	@command -v vhs >/dev/null || { echo "vhs is not installed: https://github.com/charmbracelet/vhs"; exit 1; }
 	vhs demos/client.tape
+
+browse-page: ## Try out drawing a service's browse page, with made-up entries
+	cd experiments && go run ./browsepage
 
 browse-mock: ## A mock-up of the favourites modal with made-up favourites, to try out browsing into one
 	cd experiments && go run ./browse
