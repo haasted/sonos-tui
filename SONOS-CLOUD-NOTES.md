@@ -365,6 +365,47 @@ found through the Sonos favourites. Search never returns library content, but
 the content API opens a library playlist once its id is known. The answer's
 template is not measured yet.
 
+## Browsing a service
+
+Every service has a browse tree in the content API, version 2. Measured on 2026-11-25 for Apple Music (service 52231, account 2) and DR (service 74247, account 3), three levels deep for DR and two for Apple Music. The answers are in `experiments/browse-captures/`, which git ignores: they hold the household id and the reader's own library.
+
+```
+GET /api/content/v2/households/{household}/services/{service}/accounts/{account}/containers/root/browse?muse2=true&defaults=undefined
+```
+
+**The root** is a `TEMPLATE_PROVIDER_HOME_PAGE`, with `title` (the service: "Apple Music", "DR LYD"), `providerInfo` (`id`, `name`, `slug`), `resource` (`CONTAINER`, object id `root`) and `sections.items[]`. Each section has a `type` (`SECTION_STACK` or `SECTION_RAIL`), a `title` and `items[]`. `shortcuts` was empty for both.
+
+**An entry** has:
+
+- `type`: `ITEM_AUDIO` (a folder), `ITEM_PLAYLIST`, `ITEM_ALBUM`, `ITEM_STATION` or `ITEM_PERSON` (an artist).
+- `resource`: `type` (`CONTAINER`, `PLAYLIST`, `ALBUM`, `STREAM`, `PROGRAM`, `ARTIST`), `id` (`serviceId`, `accountId`, `objectId`, escaped once) and `defaults`.
+- `actions`: `ACTION_PLAY` when it can be played, and `ACTION_FAVORITES`. A folder has only `ACTION_FAVORITES`.
+- `title`, `subtitle`, `images` and `href`.
+
+**Opening an entry: follow its `href`.** It is a full address on `api.ws.sonos.com/content/api/v2/…`; the same path under `play.sonos.com/api/content/v2/…`, with its query (`filterExplicit=false&muse2=true&defaults=…`), gives the entry's page. The path names the kind, then the object id and `/browse`:
+
+| Kind in the path | Entry | Page |
+|---|---|---|
+| `containers/{id}` | a folder | `TEMPLATE_LIST_PAGE` |
+| `playlists/{id}` | a playlist | `TEMPLATE_PLAYLIST_PAGE` |
+| `albums/{id}` | an album, or a DR podcast series | `TEMPLATE_ALBUM_PAGE` |
+| `streams/{id}` | live radio | `TEMPLATE_STATION_PAGE` |
+| `programs/{id}` | a station of tracks | `TEMPLATE_STATION_PAGE` |
+
+**The pages:**
+
+- **A list page** has one `section` (not `sections`) with `items[]`, `total`, and `nextUri` when there are more: 100 entries come at a time, as in "Paging a list". A library folder of 918 artists gave 100 and a `nextUri`. The next page is under `/resources`, not `/browse`: `…/containers/{id}/resources?count=100&offset=100&filterExplicit=false&muse2=true`. `fastScrollUri` is the same address with `count=<COUNT>&offset=<OFFSET>` to fill in.
+- **A playlist or album page** has `tracks` (`items[]`, `total`, `nextUri`), as an album does in "Opening a result". The library's "Songs" is a playlist page of all the reader's songs (100 of about 9,000 at a time).
+- **A station page** describes the station and has `ACTION_PLAY`, but its `stream` list was empty: it does not say how to play the station.
+
+**Apple Music's root** had 9 sections. The first, "Library", holds folders for the reader's Artists, Albums, Playlists and Recently Added, and "Songs" as a playlist. The library's Playlists folder holds the reader's own playlists (`libraryplaylist:…` ids) and two more folders. The other sections are editorial rails: playlists, albums in spatial audio, curators (folders of playlists), daily charts, live radio (`streams/hls:ra.…`) and genre stations (`programs/radio:ra.…`). There was no "Recently Played".
+
+**The reader's library uses library ids only.** Its entries, and the ids inside their `defaults`, are `libraryalbum:l.…`, `librarytrack:i.…`, `libraryartist:r.…` and `libraryplaylist:p.…`: in the library albums, the library songs and the recently added, every artist id is a `libraryartist` and every song's album a `libraryalbum`. Nothing seen there names the catalogue item. Library albums have `ACTION_PLAY`, but whether the play code can play them, which builds queue addresses from catalogue ids, is not measured. The library's Albums folder is in title order, a leading "The" left out; "Recently Added" is a folder of its own.
+
+**DR's root** had one section with two folders, Live and Podcasts. Live holds three folders (national, P4 districts, P5 districts) of live channels: `ITEM_STATION`, resource `STREAM`, object ids `urn:dr:radio:channel:…`, with `ACTION_PLAY`. Podcasts holds A–Å (692 series, 100 at a time), genres and themes; a series is an album (`urn:dr:radio:series:…`) with `ACTION_PLAY`.
+
+**Cost:** 0.4 to 2.7 s a page. A library page of 100 entries is up to about 240 KB.
+
 ## Paging a list
 
 A section that holds only its first page is fetched in full from its
