@@ -6,7 +6,9 @@ This file provides instructions and context for AI coding agents working on this
 
 Adhere to the ASD-STE100 standard for our communication, as well as for writing tasks, comments and git commits. Spelling can be a mix og American and British english. ADRs are exempt from this requirement.
 
-If anything in a task or my instructions is ambigious or under-specifed, ask for clarifications.
+If anything in a task or my instructions is ambigious or under-specifed, ask for clarifications. Repeatedly, if necessary.
+
+Keep an eye on beads that are suitable for implementation by a subagent in a worktree. Notify me and ask before starting the subagent. The rules about asking when instructions are unclear or ambigious are even more important when beads are implemented this way. If a subagent's work is left unmerged in a worktree for a while, remind me that a decision regarding the work is needed.
 
 ## Architecture
 
