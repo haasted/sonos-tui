@@ -60,11 +60,10 @@ type musicCloud interface {
 var _ musicCloud = &sonoscloud.Client{}
 
 type (
-	// cloudHouseholdMsg is the household lookup made at startup: the
-	// speakers' own household id, and whether the cloud knew it.
+	// cloudHouseholdMsg is the household lookup made at startup: whether
+	// the cloud knew the speaker's household.
 	cloudHouseholdMsg struct {
-		localID string
-		err     error
+		err error
 	}
 
 	// searchDoneMsg is a search's answer. gen tells it from the answer to an
@@ -72,7 +71,6 @@ type (
 	searchDoneMsg struct {
 		gen     int
 		query   string
-		localID string
 		results sonoscloud.SearchResults
 		err     error
 	}
@@ -134,7 +132,7 @@ func (m appModel) applySearchAsk(msg searchAskMsg) (tea.Model, tea.Cmd) {
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.searchCancel, m.searchRun = cancel, panes.NextGen()
 	m.search.Content = content.searching(msg.query)
-	search := runSearch(ctx, m.cloud, device, m.localHousehold, msg.query, m.searchRun)
+	search := runSearch(ctx, m.cloud, device, msg.query, m.searchRun)
 	if m.classifier == nil {
 		return m, search
 	}
@@ -144,9 +142,6 @@ func (m appModel) applySearchAsk(msg searchAskMsg) (tea.Model, tea.Cmd) {
 // applySearchDone shows a search's answer, unless a later query has been
 // asked since.
 func (m appModel) applySearchDone(msg searchDoneMsg) (tea.Model, tea.Cmd) {
-	if msg.localID != "" {
-		m.localHousehold = msg.localID
-	}
 	content, ok := m.search.Content.(searchContent)
 	if !ok || msg.gen != m.searchRun {
 		return m, nil
@@ -244,16 +239,13 @@ func (m appModel) applySearchOpen(msg searchOpenMsg) (tea.Model, tea.Cmd) {
 		device = speaker.device
 	}
 	if msg.result.Type == sonoscloud.TypeAlbum {
-		return m, openAlbum(m.ctx, m.cloud, device, m.localHousehold, msg.result.ID.ObjectID, msg.gen)
+		return m, openAlbum(m.ctx, m.cloud, device, msg.result.ID.ObjectID, msg.gen)
 	}
-	return m, openArtist(m.ctx, m.cloud, device, m.localHousehold, msg.result.ID.ObjectID, msg.gen)
+	return m, openArtist(m.ctx, m.cloud, device, msg.result.ID.ObjectID, msg.gen)
 }
 
 // applyAlbumOpened shows an album's tracks, or why there are none.
 func (m appModel) applyAlbumOpened(msg albumOpenedMsg) (tea.Model, tea.Cmd) {
-	if msg.localID != "" {
-		m.localHousehold = msg.localID
-	}
 	content, ok := m.search.Content.(searchContent)
 	if !ok {
 		return m, nil
@@ -288,15 +280,12 @@ func (m appModel) applySearchMore(msg searchMoreMsg) (tea.Model, tea.Cmd) {
 	if speaker, ok := m.activeSpeaker(); ok {
 		device = speaker.device
 	}
-	return m, readRestOfAlbum(m.ctx, m.cloud, device, m.localHousehold, msg.album, msg.gen)
+	return m, readRestOfAlbum(m.ctx, m.cloud, device, msg.album, msg.gen)
 }
 
 // applyAlbumMore shows the whole album, or says the rest could not be read
 // and leaves the row to try again.
 func (m appModel) applyAlbumMore(msg albumMoreMsg) (tea.Model, tea.Cmd) {
-	if msg.localID != "" {
-		m.localHousehold = msg.localID
-	}
 	content, ok := m.search.Content.(searchContent)
 	if !ok {
 		return m, nil
@@ -319,35 +308,32 @@ func (m appModel) applyAlbumMore(msg albumMoreMsg) (tea.Model, tea.Cmd) {
 
 // readRestOfAlbum reads a cut-off album to its end, finding the household
 // first if the startup lookup has not.
-func readRestOfAlbum(ctx context.Context, cloud musicCloud, device *sonos.Device, localID string, album sonoscloud.Album, gen int) tea.Cmd {
+func readRestOfAlbum(ctx context.Context, cloud musicCloud, device *sonos.Device, album sonoscloud.Album, gen int) tea.Cmd {
 	return func() tea.Msg {
-		localID, household, err := findHousehold(ctx, cloud, device, localID)
+		household, err := findHousehold(ctx, cloud, device)
 		if err != nil {
-			return albumMoreMsg{gen: gen, localID: localID, err: err}
+			return albumMoreMsg{gen: gen, err: err}
 		}
 		whole, err := cloud.RestOfAlbum(ctx, household.ID, sonoscloud.AppleMusic, album)
-		return albumMoreMsg{gen: gen, localID: localID, album: whole, err: err}
+		return albumMoreMsg{gen: gen, album: whole, err: err}
 	}
 }
 
 // openAlbum reads an album of Apple Music and its tracks, finding the
 // household first if the startup lookup has not.
-func openAlbum(ctx context.Context, cloud musicCloud, device *sonos.Device, localID, objectID string, gen int) tea.Cmd {
+func openAlbum(ctx context.Context, cloud musicCloud, device *sonos.Device, objectID string, gen int) tea.Cmd {
 	return func() tea.Msg {
-		localID, household, err := findHousehold(ctx, cloud, device, localID)
+		household, err := findHousehold(ctx, cloud, device)
 		if err != nil {
-			return albumOpenedMsg{gen: gen, localID: localID, err: err}
+			return albumOpenedMsg{gen: gen, err: err}
 		}
 		album, err := cloud.OpenAlbum(ctx, household.ID, sonoscloud.AppleMusic, objectID)
-		return albumOpenedMsg{gen: gen, localID: localID, album: album, err: err}
+		return albumOpenedMsg{gen: gen, album: album, err: err}
 	}
 }
 
 // applyArtistOpened shows an artist's albums, or why there are none.
 func (m appModel) applyArtistOpened(msg artistOpenedMsg) (tea.Model, tea.Cmd) {
-	if msg.localID != "" {
-		m.localHousehold = msg.localID
-	}
 	content, ok := m.search.Content.(searchContent)
 	if !ok {
 		return m, nil
@@ -366,14 +352,14 @@ func (m appModel) applyArtistOpened(msg artistOpenedMsg) (tea.Model, tea.Cmd) {
 
 // openArtist reads an artist of Apple Music and its albums, finding the
 // household first if the startup lookup has not.
-func openArtist(ctx context.Context, cloud musicCloud, device *sonos.Device, localID, objectID string, gen int) tea.Cmd {
+func openArtist(ctx context.Context, cloud musicCloud, device *sonos.Device, objectID string, gen int) tea.Cmd {
 	return func() tea.Msg {
-		localID, household, err := findHousehold(ctx, cloud, device, localID)
+		household, err := findHousehold(ctx, cloud, device)
 		if err != nil {
-			return artistOpenedMsg{gen: gen, localID: localID, err: err}
+			return artistOpenedMsg{gen: gen, err: err}
 		}
 		artist, err := cloud.OpenArtist(ctx, household.ID, sonoscloud.AppleMusic, objectID)
-		return artistOpenedMsg{gen: gen, localID: localID, artist: artist, err: err}
+		return artistOpenedMsg{gen: gen, artist: artist, err: err}
 	}
 }
 
@@ -416,17 +402,14 @@ func (m appModel) lookUpHousehold(device *sonos.Device) (appModel, tea.Cmd) {
 	m.cloudAsked = true
 	ctx, cloud := m.ctx, m.cloud
 	return m, func() tea.Msg {
-		localID, _, err := findHousehold(ctx, cloud, device, "")
-		return cloudHouseholdMsg{localID: localID, err: err}
+		_, err := findHousehold(ctx, cloud, device)
+		return cloudHouseholdMsg{err: err}
 	}
 }
 
-// applyCloudHousehold keeps the speakers' household id the lookup read. The
-// cloud keeps the household itself.
+// applyCloudHousehold logs a failed lookup. The device keeps the household id
+// and the cloud keeps the household itself.
 func (m appModel) applyCloudHousehold(msg cloudHouseholdMsg) (tea.Model, tea.Cmd) {
-	if msg.localID != "" {
-		m.localHousehold = msg.localID
-	}
 	if msg.err != nil {
 		slog.Warn("finding the household in the Sonos cloud", "err", msg.err)
 	}
@@ -435,32 +418,28 @@ func (m appModel) applyCloudHousehold(msg cloudHouseholdMsg) (tea.Model, tea.Cmd
 
 // runSearch searches Apple Music for query, finding the household first if
 // the startup lookup has not.
-func runSearch(ctx context.Context, cloud musicCloud, device *sonos.Device, localID, query string, gen int) tea.Cmd {
+func runSearch(ctx context.Context, cloud musicCloud, device *sonos.Device, query string, gen int) tea.Cmd {
 	return func() tea.Msg {
-		localID, household, err := findHousehold(ctx, cloud, device, localID)
+		household, err := findHousehold(ctx, cloud, device)
 		if err != nil {
-			return searchDoneMsg{gen: gen, query: query, localID: localID, err: err}
+			return searchDoneMsg{gen: gen, query: query, err: err}
 		}
 		results, err := cloud.Search(ctx, household.ID, sonoscloud.AppleMusic, query)
-		return searchDoneMsg{gen: gen, query: query, localID: localID, results: results, err: err}
+		return searchDoneMsg{gen: gen, query: query, results: results, err: err}
 	}
 }
 
-// findHousehold finds the speakers' household in the cloud. localID is the
-// speakers' own household id; when it is empty, device is asked for it.
-func findHousehold(ctx context.Context, cloud musicCloud, device *sonos.Device, localID string) (string, sonoscloud.Household, error) {
-	if localID == "" {
-		if device == nil {
-			return "", sonoscloud.Household{}, errNoSpeaker
-		}
-		id, err := device.HouseholdID(ctx)
-		if err != nil {
-			return "", sonoscloud.Household{}, err
-		}
-		localID = id
+// findHousehold finds the household of device's speaker in the cloud. The
+// device keeps its household id after the first read.
+func findHousehold(ctx context.Context, cloud musicCloud, device *sonos.Device) (sonoscloud.Household, error) {
+	if device == nil {
+		return sonoscloud.Household{}, errNoSpeaker
 	}
-	household, err := cloud.Household(ctx, localID)
-	return localID, household, err
+	localID, err := device.HouseholdID(ctx)
+	if err != nil {
+		return sonoscloud.Household{}, err
+	}
+	return cloud.Household(ctx, localID)
 }
 
 // searchProblem is what the modal says about a failed search.

@@ -75,19 +75,17 @@ type (
 	// artistOpenedMsg is an artist read from the cloud, for the level opened
 	// with gen.
 	artistOpenedMsg struct {
-		gen     int
-		localID string
-		artist  sonoscloud.Artist
-		err     error
+		gen    int
+		artist sonoscloud.Artist
+		err    error
 	}
 
 	// albumOpenedMsg is an album read from the cloud, for the level opened
 	// with gen.
 	albumOpenedMsg struct {
-		gen     int
-		localID string
-		album   sonoscloud.Album
-		err     error
+		gen   int
+		album sonoscloud.Album
+		err   error
 	}
 
 	// searchMoreMsg asks for the rest of a cut-off album, for the level
@@ -100,10 +98,9 @@ type (
 	// albumMoreMsg is a cut-off album read to its end, for the level opened
 	// with gen.
 	albumMoreMsg struct {
-		gen     int
-		localID string
-		album   sonoscloud.Album
-		err     error
+		gen   int
+		album sonoscloud.Album
+		err   error
 	}
 )
 

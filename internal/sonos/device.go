@@ -21,8 +21,9 @@ type Device struct {
 
 	client *SonosClient
 
-	mu    sync.RWMutex
-	state DeviceState
+	mu          sync.RWMutex // guards state and householdID
+	state       DeviceState
+	householdID string // the speaker's household id, once read
 
 	queueGen atomic.Int64 // guards queue reads, so a slow one cannot overwrite a newer
 
@@ -363,10 +364,26 @@ func (d *Device) Topology(ctx context.Context) (Topology, error) {
 	return d.client.GetZoneGroupState(ctx)
 }
 
-// HouseholdID reads the id of the household the speaker belongs to. Every
+// HouseholdID reads the id of the household the speaker belongs to, and keeps
+// the first answer for the device's life. A failed read is not kept. Every
 // speaker of a household answers the same.
 func (d *Device) HouseholdID(ctx context.Context) (string, error) {
-	return d.client.GetHouseholdID(ctx)
+	d.mu.RLock()
+	id := d.householdID
+	d.mu.RUnlock()
+	if id != "" {
+		return id, nil
+	}
+	id, err := d.client.GetHouseholdID(ctx)
+	if err != nil {
+		return "", err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.householdID == "" {
+		d.householdID = id
+	}
+	return d.householdID, nil
 }
 
 // HandleZoneGroupTopologyEvent reads how the household is now grouped and

@@ -34,7 +34,7 @@ Do not move features into their own packages yet. Move only the generic list cod
 | Queue | `queue` | 11 | queuecontrol.go |
 | Favourites and mark chooser | `favourites`, `marking`, `db` | 13 | favouritescontrol.go |
 | Search, browsing, guesses | `search`, `searchRun`, `searchCancel`, `classifier`, `findClassifier` | 16 | searchcontrol.go, searchguess.go |
-| Cloud link | `cloud`, `cloudAsked`, `localHousehold` | 2: `lookUpHousehold`, `applyCloudHousehold` | searchcontrol.go |
+| Cloud link | `cloud`, `cloudAsked` | 2: `lookUpHousehold`, `applyCloudHousehold` | searchcontrol.go |
 | Sign-in | `signIn`, `signInGen`, `signInThen` | 10 | signincontrol.go |
 | Settings | `settings`, `settingsGen` | 11 | settingscontrol.go |
 
@@ -45,7 +45,7 @@ Do not move features into their own packages yet. Move only the generic list cod
 | From | Needs or changes | Where |
 |---|---|---|
 | Search | the active speaker's device (household fallback) and `speakerModel` (to play) | `applySearchAsk`, `applySearchAction` |
-| Search | `cloud`, `localHousehold`, `classifier` | searchcontrol.go |
+| Search | `cloud`, `classifier` | searchcontrol.go |
 | Search | opens the sign-in (`followSearch`) on a signed-out error | 5 places |
 | Search | `db` and the favourites helper `storeFavourites` | `applySearchMark` |
 | Sign-in | on success, calls `openSearch` and `applySearchAsk`, or `settingsSignedIn` | `afterSignIn` |
@@ -76,7 +76,7 @@ Do not move features into their own packages yet. Move only the generic list cod
 4. **Copies of the same code.**
    - The sign-in and settings border chains are the same code with different names: 4 message types, 6 methods.
    - `*slot.pulse, *slot.hint = nextGen(), nextGen()` is in 3 places.
-   - `if msg.localID != "" { m.localHousehold = … }` is in 4 places, and 4 message types carry `localID`.
+   - `if msg.localID != "" { m.localHousehold = … }` was in 4 places, and 4 message types carried `localID`. Now `sonos.Device` keeps the household id, and these are gone.
    - The guard "cloud nil, or signed out, then open the sign-in" is in 3 places.
 5. **The modals are listed by name in 6 places**, and the orders are different: View (draw), the key chain, `growFrame`, `WindowSizeMsg`, `listTakesTheWheel`, `listTyping`.
 6. **`listSlot` holds pointers into a value receiver.** It is correct, but easy to misuse (son-akp.4).
@@ -139,7 +139,7 @@ type appEnv struct {
 	ctx      context.Context
 	speaker  speakerModel // the speaker in view
 	speaking bool         // false when no speaker has loaded
-	cloud    cloudLink    // client, localID; a copy
+	cloud    cloudLink    // the client; a copy
 	db       *store.Store
 }
 
@@ -156,7 +156,6 @@ type appAsk struct {
 	signIn   *signInFollow // open the sign-in; then follow this
 	signedIn *signInFollow // the sign-in worked; tell this feature
 	sweep    bool          // start a new border light chain
-	localID  string        // the speakers' household id, newly read
 }
 
 func (m appModel) follow(cmd tea.Cmd, ask appAsk) (appModel, tea.Cmd)
@@ -260,7 +259,7 @@ No dependency helps here. DI containers (wire, dig, samber/do) solve object grap
 | son-akp.3 appMsg routing | **Replace** | `apply(m appModel)` keeps all handlers on `appModel`, which is the opposite of the goal. Use marker interfaces for each feature (4.5). Its rejected possibilities stay rejected. |
 | son-akp.4 listModal type | **Include, step 1, extended** | As written, plus value methods (`close`, `notify`, `restartChain`). The three list features then hold one `listModal` each. |
 | son-akp.5 Presence group | **Include as written** | Keep `topology` as a separate group, because grouping, `syncPlaying` and events read it, and presence does not. |
-| son-akp.6 Cloud and search group | **Replace** | It mixes two owners. Split it: `cloudLink` (`cloud`, `cloudAsked`, `localHousehold`) owned by the app, and the search run (`searchRun`, `searchCancel`) owned by `searchFeature`. Also, the name `cloudState` that the bead suggests already exists in settings.go. |
+| son-akp.6 Cloud and search group | **Replace** | It mixes two owners. Split it: `cloudLink` (`cloud`, `cloudAsked`) owned by the app, and the search run (`searchRun`, `searchCancel`) owned by `searchFeature`. Also, the name `cloudState` that the bead suggests already exists in settings.go. |
 | son-akp.7 Frame group | **Include as written** | A small, independent step. |
 | son-akp.8 samber/hot | **Not related** | No effect on this plan. |
 | son-akp.9 Interface checks | **Independent, in progress elsewhere** | Merge it first if possible: it touches the same files. New types in this plan get their checks when they are made. |
@@ -274,7 +273,7 @@ Each step is one commit, `make vet test` passes, and behaviour does not change. 
 |---|---|---|---|---|---|
 | 1 | `listModal` type (son-akp.4) | 3 modals + 6 gens into 3 `listModal` fields; `listSlot` and its pointers go | All handlers stay on `appModel` | Low. Mechanical. The tests change gen field paths. | M |
 | 2 | `borderChain` for sign-in and settings | `signInGen`, `settingsGen` and their hint and tick messages into one type; reuse the list hint messages | Handlers stay | Low. The `signin_test` hint cases cover it. | S |
-| 3 | `cloudLink` group | `cloud`, `cloudAsked`, `localHousehold` into one struct | Handlers stay | Low | S |
+| 3 | `cloudLink` group | `cloud`, `cloudAsked` into one struct | Handlers stay | Low | S |
 | 4 | `appEnv`, `appAsk`, `follow` | The new types only; no use yet | Everything | None. It can join step 5 if you prefer. | S |
 | 5 | **Search feature** | searchcontrol.go and searchguess.go handlers become `searchFeature` methods; `searchMessage` markers; one `case` | `lookUpHousehold` stays on the app (speakers start it); sign-out calls `m.search.reset()` | Medium. Cancel semantics, `afterSignIn`, sign-out reset. The 3 search test files cover it well. | L |
 | 6 | Sign-in feature | signincontrol.go into `signInFeature`; `afterSignIn` becomes `ask.signedIn` and `follow` | `follow` holds the connection to search and settings | Medium. Key order and blink routing. | M |
@@ -303,7 +302,7 @@ Steps 1–3 and 11 are independent, and each is worth doing alone. You can stop 
 1. **Asks: return value or messages?** I recommend a return value (4.4). Do you agree, or do you prefer messages for uniformity at the cost of extra test steps?
 2. **Packages:** keep the features in `package main` for now (my advice), or go to subpackages for compiler-enforced boundaries?
 3. **Draw order and key order:** help draws over the sign-in, but the sign-in takes keys first. Is this intended? Which order should `overlays()` use?
-4. **The household id:** carry it back through `appAsk.localID` (pure, my advice), or keep it in a small mutex-guarded holder in `cloudLink`, so 4 message types lose their `localID` field?
+4. **The household id:** carry it back through `appAsk.localID` (pure, my advice), or keep it in a small mutex-guarded holder in `cloudLink`, so 4 message types lose their `localID` field? Decided: `sonos.Device` keeps its household id, and the field is gone.
 5. **Border chains:** can the sign-in and settings reuse `listHintDueMsg` and `listHintTickMsg`, or do you want their own names for clarity?
 6. **Tests:** can tests read feature internals (`m.search.run`), or only through helpers?
 7. **Order:** this plan does son-akp.4 before search, because `searchFeature` holds a `listModal`. Is that acceptable, or must search come first?

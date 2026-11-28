@@ -3,6 +3,10 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -214,6 +218,22 @@ func TestSearch_TheHouseholdIsLookedUpOnlyWithASession(t *testing.T) {
 		assert.Equal(t, signedIn, cmd != nil, name)
 		assert.Equal(t, signedIn, m.cloudAsked, name)
 	}
+}
+
+// Case: the speakers are in two households. A search uses the household of
+// the speaker in view, also after another speaker's household was read.
+func TestSearch_UsesTheHouseholdOfTheSpeakerInView(t *testing.T) {
+	cloud := &fakeCloud{signedIn: true, results: sampleResults()}
+	m := withHousehold(t, searchModel(t, cloud), 1, "Sonos_OTHER")
+	m = searchFor(t, m, "bowie")
+
+	m.tabs.Active = 1
+	model, cmd := m.Update(searchAskMsg{query: "eno"})
+	for _, msg := range flatten(cmd) {
+		deliver(model.(appModel), msg)
+	}
+
+	assert.Equal(t, []string{"Sonos_HOUSEHOLD", "Sonos_OTHER"}, cloud.localIDs)
 }
 
 // Case: the second column of each type of result.
@@ -447,6 +467,7 @@ type fakeCloud struct {
 	signOuts   int          // how many sign-outs were asked for
 	renewals   atomic.Int32 // how many renewals were asked for; the startup test reads it from another goroutine
 	signOutErr error
+	localIDs   []string // the speakers' household ids the cloud was asked about, in order
 }
 
 var _ musicCloud = &fakeCloud{}
@@ -478,7 +499,8 @@ func (f *fakeCloud) SignOut(context.Context) error {
 	return f.signOutErr
 }
 
-func (f *fakeCloud) Household(context.Context, string) (sonoscloud.Household, error) {
+func (f *fakeCloud) Household(_ context.Context, localID string) (sonoscloud.Household, error) {
+	f.localIDs = append(f.localIDs, localID)
 	return sonoscloud.Household{ID: "Sonos_HOUSEHOLD.PLACEHOLDER"}, nil
 }
 
@@ -501,12 +523,33 @@ func (f *fakeCloud) RestOfAlbum(context.Context, string, int, sonoscloud.Album) 
 	return f.whole, f.restErr
 }
 
-// searchModel is the sized app with cloud as its Sonos cloud, and the
-// speakers' household id read already, so no speaker is asked for it.
+// searchModel is the sized app with cloud as its Sonos cloud, and a speaker
+// in view that tells its household id.
 func searchModel(t *testing.T, cloud *fakeCloud) appModel {
 	t.Helper()
 	m := sizedModel(t)
-	m.cloud, m.localHousehold = cloud, "Sonos_HOUSEHOLD"
+	m.cloud = cloud
+	return withHousehold(t, m, m.tabs.Active, "Sonos_HOUSEHOLD")
+}
+
+// withHousehold gives the speaker on tab a device that tells id as its
+// household id.
+func withHousehold(t *testing.T, m appModel, tab int, id string) appModel {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		fmt.Fprintf(w, `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">`+
+			`<s:Body><u:GetHouseholdIDResponse xmlns:u="urn:schemas-upnp-org:service:DeviceProperties:1">`+
+			`<CurrentHouseholdID>%s</CurrentHouseholdID>`+
+			`</u:GetHouseholdIDResponse></s:Body></s:Envelope>`, id)
+	}))
+	t.Cleanup(server.Close)
+
+	speaker, ok := m.tabs.Items[tab].Content.(speakerModel)
+	require.True(t, ok, "no speaker on the tab")
+	speaker.device = sonos.NewDeviceWithClient(speaker.device.Speaker,
+		&sonos.SonosClient{BaseURL: server.URL, HTTPClient: server.Client()})
+	m.tabs.Items[tab].Content = speaker
 	return m
 }
 
