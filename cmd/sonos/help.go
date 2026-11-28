@@ -159,24 +159,14 @@ var searchHelp = helpTable{
 	},
 }
 
-// groupingHelp is what "?" shows over the grouping. g closes the modal, as it
-// opened it, so g never gets to the list as "to the top".
+// groupingHelp is what "?" shows over the grouping. The list is short, so it
+// has no keys for long lists; g closes the modal, as it opened it.
 var groupingHelp = helpTable{
 	{
-		{"Group with", []helpKey{
-			{"", "put speakers in a group with this room,"},
-			{"", "or take them out"},
-			{"↑ ↓  k j", "move a row"},
-			{"home", "to the top"},
-			{"end  G", "to the end"},
-			{"s  →", "in or out of the group, then down a row"},
+		{"Group speakers", []helpKey{
+			{"↑ ↓  k j", "navigate"},
+			{"s  →", "toggle group membership"},
 			{"g  esc", "close"},
-		}},
-		{"Changes", []helpKey{
-			{"", "go to the speakers at once:"},
-			{"", "there is nothing to apply and no undo"},
-			{"", "a row shows its change before the"},
-			{"", "speakers confirm it"},
 		}},
 	},
 }

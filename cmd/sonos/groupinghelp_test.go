@@ -19,7 +19,7 @@ func TestGroupingHelp_QuestionMarkOpensItOverTheList(t *testing.T) {
 	if !m.help.IsOpen() {
 		t.Fatal("? in the grouping modal opened no help")
 	}
-	if !strings.Contains(plain(m.View().Content), "in or out of the group") {
+	if !strings.Contains(plain(m.View().Content), "toggle group membership") {
 		t.Fatal("the help shows another table than the grouping's")
 	}
 

@@ -1,5 +1,5 @@
-// The modal that shows which speakers a room can be grouped with. Nothing
-// here changes a grouping yet: it lists the candidates and closes again.
+// The modal that shows which speakers a room can be grouped with, and puts
+// them in the group or takes them out.
 package main
 
 import (
@@ -14,9 +14,14 @@ import (
 	"github.com/haasted/sonos-tui/internal/ui/theme"
 )
 
-// groupingHint is what the border says after a wait with no key. It is short,
-// as the box is only as wide as its room names.
-const groupingHint = "? for help"
+const (
+	// groupingHint is what the border says after a wait with no key.
+	groupingHint = "s toggles · ? help · esc closes"
+
+	// groupMinWidth keeps the box from looking pinched with short room names,
+	// and from growing as speakers are found. It fits the hint.
+	groupMinWidth = 40
+)
 
 // groupRow is one speaker the room could be grouped with, and whether it is
 // to be. Picked means IN THE GROUP, so a row starts picked when the speaker
@@ -58,10 +63,6 @@ func (g groupContent) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		g.cursor = max(g.cursor-1, 0)
 	case "down", "j":
 		g.cursor = min(g.cursor+1, g.lastRow())
-	case "home", "g":
-		g.cursor = 0
-	case "end", "G":
-		g.cursor = g.lastRow()
 	case "s", "right":
 		return g.toggle()
 	}
@@ -151,12 +152,17 @@ func (g groupContent) note() string {
 	return "No other speakers to group " + g.room + " with."
 }
 
+// ruleWidth is the list's width. The note counts only when it shows, so a
+// list of short names is groupMinWidth wide whatever the room is called.
 func (g groupContent) ruleWidth() int {
-	widest := lipgloss.Width(g.heading())
+	widest := max(lipgloss.Width(g.heading()), groupMinWidth)
+	if len(g.rows) == 0 {
+		return max(widest, lipgloss.Width(g.note()))
+	}
 	for _, row := range g.rows {
 		widest = max(widest, lipgloss.Width(row.room)+listMarkWidth)
 	}
-	return max(widest, lipgloss.Width(g.note()))
+	return widest
 }
 
 // groupingFor builds the list for one speaker, in the order the household
