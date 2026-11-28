@@ -105,11 +105,10 @@ type appModel struct {
 
 	favouritesGen int // the favourites list's repaint chain, as queueGen
 
-	searchGen      int                // the search list's repaint chain, as queueGen
-	searchRun      int                // the generation of the last search asked
-	searchCancel   context.CancelFunc // stops the search still running; nil when none is
-	cloudAsked     bool               // the startup household lookup has started
-	localHousehold string             // the speakers' own household id, once read
+	searchGen    int                // the search list's repaint chain, as queueGen
+	searchRun    int                // the generation of the last search asked
+	searchCancel context.CancelFunc // stops the search still running; nil when none is
+	cloudAsked   bool               // the startup household lookup has started
 
 	signInThen signInFollow // what shows once the sign-in has worked
 }
