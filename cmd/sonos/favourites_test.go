@@ -78,13 +78,13 @@ func TestFavourites_ANoticeShowsInTheModal(t *testing.T) {
 }
 
 // Case: the heading of a short list. It names the modal on the left and the
-// type at the right edge, with both arrows, and counts nothing: a few rows
-// can be counted at a glance.
+// type at the right edge, with its dots, and counts nothing: a few rows can
+// be counted at a glance.
 func TestFavourites_TheHeadingNamesTheTypeAtTheRight(t *testing.T) {
 	heading := loadedFavourites(store.FavouritePlaylist).heading()
 
 	assert.Equal(t, "Favourites", heading[:len("Favourites")])
-	assert.True(t, strings.HasSuffix(heading, "‹ Playlists ›"), "the type is not at the right edge: %q", heading)
+	assert.True(t, strings.HasSuffix(heading, "Playlists ○ ○ ● ○"), "the type is not at the right edge: %q", heading)
 	assert.Equal(t, 60, lipgloss.Width(heading), "the heading does not reach the right edge")
 	assert.NotContains(t, heading, headingSeparator, "a short list was counted")
 }
@@ -106,36 +106,67 @@ func TestFavourites_AnOverflowingListSaysWhichPartShows(t *testing.T) {
 	assert.True(t, strings.HasPrefix(f.heading(), "Favourites · 1-2 of 5 "), f.heading())
 }
 
-// Case: the arrows either side of the type. Both are always drawn; one
-// pointing where ← or → can go is lit, one pointing nowhere is subdued. The
-// name keeps the heading's colour.
-func TestFavourites_AnArrowWithNowhereToGoIsSubdued(t *testing.T) {
-	parts := loadedFavourites(store.FavouritePlaylist).headingParts() // the last type with favourites
-
-	styles := map[string]headingPart{}
-	for _, part := range parts {
-		styles[strings.TrimSpace(part.text)] = part
+// Case: each type in turn. The heading ends with the type's name, padded to
+// the widest name, and four dots with the type's own dot filled.
+func TestFavourites_TheDotsFillTheTypeInView(t *testing.T) {
+	want := map[store.FavouriteKind]string{
+		store.FavouriteTrack:    "Tracks    ● ○ ○ ○",
+		store.FavouriteAlbum:    "Albums    ○ ● ○ ○",
+		store.FavouritePlaylist: "Playlists ○ ○ ● ○",
+		store.FavouriteStation:  "Stations  ○ ○ ○ ●",
 	}
-	assert.Equal(t, themedArrowLit(), styles["‹"].style.GetForeground(), "‹ leads back to tracks and is not lit")
-	assert.Equal(t, themedArrowRest(), styles["›"].style.GetForeground(), "› leads nowhere and is not subdued")
-	assert.NotEqual(t, favouritesBorderColor(), styles["Playlists"].style.GetForeground(), "the name does not stand out from the heading")
-	assert.Equal(t, lipgloss.NoColor{}, styles["Playlists"].style.GetBackground(), "the name has a background")
+	for _, kind := range favouriteKinds {
+		heading := everyKindFavourites(kind).heading()
+		assert.True(t, strings.HasSuffix(heading, want[kind]), "%s: %q", kind, heading)
+	}
 }
 
-// Case: → on the last type. The subdued › flashes in the border's bump
-// colour, as the right border does, and ‹ stays as it was; once the bump has
-// cooled, › is subdued again.
-func TestFavourites_APressedArrowFlashesWithTheBorder(t *testing.T) {
+// Case: ← and → stepping through every type. The name and the dots must keep
+// their columns, so nothing in the heading moves as the type changes.
+func TestFavourites_TheDotsDoNotMoveAcrossTypes(t *testing.T) {
+	f := everyKindFavourites(store.FavouriteTrack)
+	names, dotColumns := map[int]bool{}, map[int]bool{}
+	for range favouriteKinds {
+		heading := f.heading()
+		name := strings.Index(heading, favouriteKindNames[f.kind])
+		dot := strings.IndexAny(heading, "○●")
+		names[lipgloss.Width(heading[:name])] = true
+		dotColumns[lipgloss.Width(heading[:dot])] = true
+
+		model, _ := f.Update(keyMsgFor("right"))
+		f = model.(favouritesContent)
+	}
+	assert.Equal(t, store.FavouriteStation, f.kind, "→ did not step through every type")
+	assert.Len(t, names, 1, "the type's name moved between types")
+	assert.Len(t, dotColumns, 1, "the dots moved between types")
+}
+
+// Case: the dots of a list with no albums or stations. Every type has a dot;
+// the one in view stands out, and a type with no favourites is dimmer than
+// one with favourites.
+func TestFavourites_AnEmptyTypesDotIsDimmer(t *testing.T) {
+	f := loadedFavourites(store.FavouritePlaylist)
+
+	assert.Equal(t, themedGoingColor(), f.dotStyle(0).GetForeground(), "tracks has favourites and is not dim")
+	assert.Equal(t, themedArrowRest(), f.dotStyle(1).GetForeground(), "albums is empty and is not dimmer")
+	assert.Equal(t, favouritesKindStyle().GetForeground(), f.dotStyle(2).GetForeground(), "the type in view is not lit")
+	assert.Equal(t, themedArrowRest(), f.dotStyle(3).GetForeground(), "stations is empty and is not dimmer")
+	assert.Equal(t, 4, strings.Count(f.heading(), "○")+strings.Count(f.heading(), "●"))
+}
+
+// Case: → on the last type with favourites. The end dot flashes in the
+// border's bump colour, as the right border does, and the first dot stays as
+// it was; once the bump has cooled, the end dot is dim again.
+func TestFavourites_APressAgainstAnEndFlashesTheEndDot(t *testing.T) {
 	model, _ := loadedFavourites(store.FavouritePlaylist).Update(keyMsgFor("right"))
 	f := model.(favouritesContent)
 
-	styles := arrowStyles(f)
-	assert.NotEqual(t, themedArrowRest(), styles["›"].GetForeground(), "› stayed subdued through the press")
+	assert.NotEqual(t, themedArrowRest(), f.dotStyle(3).GetForeground(), "the end dot stayed dim through the press")
 	assert.True(t, f.lights(panes.ModalRight), "the right border did not light with it")
-	assert.Equal(t, themedArrowLit(), styles["‹"].GetForeground(), "‹ changed though nothing pressed against it")
+	assert.Equal(t, themedGoingColor(), f.dotStyle(0).GetForeground(), "the first dot changed though nothing pressed against it")
 
 	f.bumpedAt = time.Now().Add(-2 * bumpDuration)
-	assert.Equal(t, themedArrowRest(), arrowStyles(f)["›"].GetForeground(), "› stayed lit after the bump cooled")
+	assert.Equal(t, themedArrowRest(), f.dotStyle(3).GetForeground(), "the end dot stayed lit after the bump cooled")
 }
 
 // Case: every type, in a box of one width. The heading fills the box on
@@ -157,13 +188,22 @@ func TestFavourites_TheHeadingKeepsOneWidthAcrossTypes(t *testing.T) {
 // Case: a box too narrow for the name, the count and the type. The count
 // goes first; the type, which ← and → change, stays.
 func TestFavourites_ANarrowBoxDropsTheCountFirst(t *testing.T) {
-	f := favouritesContent{listView: listView[store.Favourite]{rows: 20, width: 24}}.loaded(
+	f := favouritesContent{listView: listView[store.Favourite]{rows: 20, width: 28}}.loaded(
 		favouritesLoadedMsg{favourites: stations(favouritesCountFloor + 1), kind: store.FavouriteStation})
 
 	heading := f.heading()
 	assert.NotContains(t, heading, headingSeparator, "the count stayed in a narrow box")
-	assert.True(t, strings.HasSuffix(heading, "‹ Stations ›"), "the type was dropped: %q", heading)
-	assert.Equal(t, 24, lipgloss.Width(heading))
+	assert.True(t, strings.HasSuffix(heading, "Stations  ○ ○ ○ ●"), "the type was dropped: %q", heading)
+	assert.Equal(t, 28, lipgloss.Width(heading))
+}
+
+// Case: a box too narrow for the type too. The dots go with the name, and
+// are never left without it.
+func TestFavourites_ATooNarrowBoxDropsTheDotsWithTheType(t *testing.T) {
+	f := favouritesContent{listView: listView[store.Favourite]{rows: 20, width: 24}}.loaded(
+		favouritesLoadedMsg{favourites: stations(1), kind: store.FavouriteStation})
+
+	assert.Equal(t, "Favourites", f.heading())
 }
 
 // Case: no favourites at all. The body says so, and the heading names no type.
@@ -312,15 +352,14 @@ func TestFavourites_ReadsAndRemembersThroughTheDatabase(t *testing.T) {
 	assert.Equal(t, string(store.FavouriteStation), kind)
 }
 
-// arrowStyles is the heading's two arrows by glyph.
-func arrowStyles(f favouritesContent) map[string]lipgloss.Style {
-	styles := map[string]lipgloss.Style{}
-	for _, part := range f.headingParts() {
-		if part.text == "‹" || part.text == "›" {
-			styles[part.text] = part.style
-		}
+// everyKindFavourites is the modal with one favourite of each type, on kind.
+func everyKindFavourites(kind store.FavouriteKind) favouritesContent {
+	all := []store.Favourite{
+		{ID: 1, Kind: store.FavouriteTrack, Title: "a"}, {ID: 2, Kind: store.FavouriteAlbum, Title: "b"},
+		{ID: 3, Kind: store.FavouritePlaylist, Title: "c"}, {ID: 4, Kind: store.FavouriteStation, Title: "d"},
 	}
-	return styles
+	return favouritesContent{listView: listView[store.Favourite]{rows: 12, width: 60}}.loaded(
+		favouritesLoadedMsg{favourites: all, kind: kind})
 }
 
 // stationsHeading is the heading of a list of n stations with room to spare.

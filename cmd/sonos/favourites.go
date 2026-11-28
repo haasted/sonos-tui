@@ -9,9 +9,11 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/haasted/sonos-tui/internal/sonos"
 	"github.com/haasted/sonos-tui/internal/store"
+	"github.com/haasted/sonos-tui/internal/ui/dots"
 	"github.com/haasted/sonos-tui/internal/ui/panes"
 	"github.com/haasted/sonos-tui/internal/ui/theme"
 )
@@ -405,18 +407,6 @@ func (f favouritesContent) kinds() []store.FavouriteKind {
 	return kinds
 }
 
-// neighbours reports whether a media type with favourites lies before and
-// after the one on screen.
-func (f favouritesContent) neighbours() (before, after bool) {
-	kinds := f.kinds()
-	for i, kind := range kinds {
-		if kind == f.kind {
-			return i > 0, i < len(kinds)-1
-		}
-	}
-	return false, false
-}
-
 func (f favouritesContent) has(kind store.FavouriteKind) bool {
 	for _, fav := range f.everyKind {
 		if fav.Kind == kind {
@@ -468,12 +458,12 @@ func (f favouritesContent) heading() string {
 	for _, part := range f.headingParts() {
 		text += part.text
 	}
-	return text
+	return ansi.Strip(text)
 }
 
 // headingParts names the modal and, beside it, how much of the list there
 // is, when that is worth saying. The media type in view sits at the right
-// edge with ‹ and › either side, each subdued where ← or → cannot go.
+// edge, followed by one dot per type with the one in view filled.
 func (f favouritesContent) headingParts() []headingPart {
 	left := []headingPart{{text: "Favourites", style: favouritesHeadingStyle()}}
 	// The filter box sits beside the name, as in the queue: / is the prompt,
@@ -491,18 +481,21 @@ func (f favouritesContent) headingParts() []headingPart {
 		return fitHeading(left, f.width)
 	}
 
-	before, after := f.neighbours()
-	right := []headingPart{
-		{text: "‹", style: f.arrowStyle(before, bumpLeft)},
-		{text: " " + favouriteKindNames[f.kind] + " ", style: favouritesKindStyle()},
-		{text: "›", style: f.arrowStyle(after, bumpRight)},
-	}
+	// The name is padded after it to the widest name, so the name and the
+	// dots keep their columns as the type changes.
+	at := slices.Index(favouriteKinds, f.kind)
+	name := padRight(favouriteKindNames[f.kind], favouriteKindNameWidth()) + " "
+	right := []headingPart{{text: favouritesKindStyle().Render(name) + dots.RenderEach(at, len(favouriteKinds), f.dotStyle)}}
 	// The count goes first when the box is too narrow for all of it: the
-	// type is what ← and → change, so it stays in view longest.
+	// type is what ← and → change, so it stays in view longest. The dots
+	// go with it, never alone.
 	if headingWidth(left)+headingWidth(right) >= f.width && len(left) > 1 {
 		left = left[:1]
 	}
-	gap := max(f.width-headingWidth(left)-headingWidth(right), 1)
+	if headingWidth(left)+headingWidth(right) >= f.width {
+		return fitHeading(left, f.width)
+	}
+	gap := f.width - headingWidth(left) - headingWidth(right)
 	parts := append(left, headingPart{text: strings.Repeat(" ", gap)})
 	return fitHeading(append(parts, right...), f.width)
 }
@@ -558,14 +551,33 @@ func favouritesHeadingStyle() lipgloss.Style {
 	return lipgloss.NewStyle().Bold(true).Foreground(favouritesBorderColor())
 }
 
-// arrowStyle is how an arrow is drawn: lit or subdued as it can be used,
-// and, while a press against its side lights that border, in the same colour
-// and cooling with it, so the arrow answers the press too.
-func (f favouritesContent) arrowStyle(usable bool, side bumpEdge) lipgloss.Style {
-	if heat := f.heat(); f.edge == side && heat >= bumpVisibleAt {
-		return lipgloss.NewStyle().Bold(true).Foreground(bumpColour(heat))
+// favouriteKindNameWidth is the width of the widest type name.
+func favouriteKindNameWidth() int {
+	width := 0
+	for _, name := range favouriteKindNames {
+		width = max(width, lipgloss.Width(name))
 	}
-	return favouritesArrowStyle(usable)
+	return width
+}
+
+// dotStyle is how the dot of type i is drawn: the type in view lit, a type
+// with no favourites dimmer than the rest. While a press against an end
+// lights that border, the end dot flashes in the same colour and cools with it.
+func (f favouritesContent) dotStyle(i int) lipgloss.Style {
+	end := map[bumpEdge]int{bumpLeft: 0, bumpRight: len(favouriteKinds) - 1}
+	if at, ok := end[f.edge]; ok && at == i {
+		if heat := f.heat(); heat >= bumpVisibleAt {
+			return lipgloss.NewStyle().Bold(true).Foreground(bumpColour(heat))
+		}
+	}
+	switch kind := favouriteKinds[i]; {
+	case kind == f.kind:
+		return favouritesKindStyle()
+	case !f.has(kind):
+		return lipgloss.NewStyle().Foreground(themedArrowRest())
+	default:
+		return lipgloss.NewStyle().Foreground(themedGoingColor())
+	}
 }
 
 // favouritesKindStyle draws the media type in the border's rose taken nearly

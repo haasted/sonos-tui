@@ -22,16 +22,27 @@ type Styles struct {
 // Render draws one dot per page, with page (counted from 0) filled. It is
 // empty when there is nothing to page through.
 func Render(page, pages int, s Styles) string {
+	return RenderEach(page, pages, func(i int) lipgloss.Style {
+		if i == page {
+			return s.Current
+		}
+		return s.Other
+	})
+}
+
+// RenderEach draws the dots as Render does, but style gives each dot its own
+// style, so a caller can set one dot apart from the others.
+func RenderEach(page, pages int, style func(i int) lipgloss.Style) string {
 	if pages < 2 {
 		return ""
 	}
 	dots := make([]string, pages)
 	for i := range dots {
+		glyph := otherGlyph
 		if i == page {
-			dots[i] = s.Current.Render(currentGlyph)
-		} else {
-			dots[i] = s.Other.Render(otherGlyph)
+			glyph = currentGlyph
 		}
+		dots[i] = style(i).Render(glyph)
 	}
 	return strings.Join(dots, " ")
 }
