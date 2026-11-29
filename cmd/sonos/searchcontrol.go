@@ -136,7 +136,7 @@ func (m appModel) applySearchAsk(msg searchAskMsg) (tea.Model, tea.Cmd) {
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.searchCancel, m.searchRun = cancel, panes.NextGen()
 	m.search.Content = content.searching(msg.query)
-	search := runSearch(ctx, m.cloud, device, msg.query, m.searchRun)
+	search := runSearch(ctx, m.cloud, device, content.service, msg.query, m.searchRun)
 	if m.classifier == nil {
 		return m, search
 	}
@@ -421,15 +421,15 @@ func (m appModel) applyCloudHousehold(msg cloudHouseholdMsg) (tea.Model, tea.Cmd
 	return m, nil
 }
 
-// runSearch searches Apple Music for query, finding the household first if
-// the startup lookup has not.
-func runSearch(ctx context.Context, cloud musicCloud, device *sonos.Device, query string, gen int) tea.Cmd {
+// runSearch searches service for query, finding the household first if the
+// startup lookup has not.
+func runSearch(ctx context.Context, cloud musicCloud, device *sonos.Device, service int, query string, gen int) tea.Cmd {
 	return func() tea.Msg {
 		household, err := findHousehold(ctx, cloud, device)
 		if err != nil {
 			return searchDoneMsg{gen: gen, query: query, err: err}
 		}
-		results, err := cloud.Search(ctx, household.ID, sonoscloud.AppleMusic, query)
+		results, err := cloud.Search(ctx, household.ID, service, query)
 		return searchDoneMsg{gen: gen, query: query, results: results, err: err}
 	}
 }

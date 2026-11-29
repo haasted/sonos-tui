@@ -456,6 +456,7 @@ type fakeCloud struct {
 	results    sonoscloud.SearchResults
 	err        error
 	queries    []string // what was searched for, in order
+	searched   []int    // the service of each search, in order
 	artist     sonoscloud.Artist
 	artistErr  error
 	album      sonoscloud.Album
@@ -471,7 +472,8 @@ type fakeCloud struct {
 	localIDs   []string // the speakers' household ids the cloud was asked about, in order
 	root       browse.Page
 	rootErr    error
-	roots      int // how many root pages were asked for
+	roots      int   // how many root pages were asked for
+	rootsOf    []int // the service of each root page asked for
 
 	registrations []sonoscloud.Registration
 }
@@ -510,8 +512,9 @@ func (f *fakeCloud) Household(_ context.Context, localID string) (sonoscloud.Hou
 	return sonoscloud.Household{ID: "Sonos_HOUSEHOLD.PLACEHOLDER"}, nil
 }
 
-func (f *fakeCloud) Search(_ context.Context, _ string, _ int, query string) (sonoscloud.SearchResults, error) {
+func (f *fakeCloud) Search(_ context.Context, _ string, service int, query string) (sonoscloud.SearchResults, error) {
 	f.queries = append(f.queries, query)
+	f.searched = append(f.searched, service)
 	return f.results, f.err
 }
 
@@ -533,8 +536,9 @@ func (f *fakeCloud) Registrations(context.Context, string) ([]sonoscloud.Registr
 	return f.registrations, nil
 }
 
-func (f *fakeCloud) BrowseRoot(context.Context, string, int) (browse.Page, error) {
+func (f *fakeCloud) BrowseRoot(_ context.Context, _ string, service int) (browse.Page, error) {
 	f.roots++
+	f.rootsOf = append(f.rootsOf, service)
 	return f.root, f.rootErr
 }
 

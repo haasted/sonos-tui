@@ -3,13 +3,14 @@ package main
 import (
 	"fmt"
 	"image/color"
+	"maps"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	"github.com/haasted/sonos-tui/internal/sonoscloud"
-	"github.com/haasted/sonos-tui/internal/ui/browsepage"
 	"github.com/haasted/sonos-tui/internal/ui/panes"
 	"github.com/haasted/sonos-tui/internal/ui/theme"
 )
@@ -20,12 +21,16 @@ var searchTypes = []sonoscloud.ResultType{
 	sonoscloud.TypeArtist, sonoscloud.TypeAlbum, sonoscloud.TypeTrack, sonoscloud.TypeProgram,
 }
 
-// searchTypeNames is what the type row calls each type.
+// searchTypeNames is what the type row calls each type it knows. Another
+// type is called by its own name.
 var searchTypeNames = map[sonoscloud.ResultType]string{
 	sonoscloud.TypeArtist:  "Artists",
 	sonoscloud.TypeAlbum:   "Albums",
 	sonoscloud.TypeTrack:   "Tracks",
 	sonoscloud.TypeProgram: "Stations",
+	"STREAM":               "Live radio",
+	"CONTAINER":            "Folders",
+	"PODCAST":              "Podcasts",
 }
 
 const (
@@ -73,14 +78,13 @@ type searchContent struct {
 	levelAlbum   sonoscloud.Album                 // the album on top, as read so far
 	loadingMore  bool                             // the rest of the album on top is on its way
 
-	browser     browsepage.Page // the service's browse page, shown while there are no results
-	pageState   pageState       // how far the page has come
-	pageFor     string          // the speaker (USN) the page was read for
-	pageProblem string          // why the page could not be read
-	inPage      bool            // the page has the keys, not the box
+	pages   map[int]servicePage // each service's browse page, shown while there are no results
+	pageFor string              // the speaker (USN) the pages were read for
+	inPage  bool                // the page has the keys, not the box
 
-	services []sonoscloud.Registration // the household's linked services, one account each; none before they are read
-	service  int                       // the service the search uses; 0 before the services are read
+	services []sonoscloud.Registration       // the household's linked services, one account each; none before they are read
+	service  int                             // the service the search uses; 0 before the services are read
+	seen     map[int][]sonoscloud.ResultType // each other service's result types, in the order its searches gave them
 }
 
 var (
@@ -141,16 +145,13 @@ func (s searchContent) boxKey(msg tea.KeyMsg) (searchContent, tea.Cmd) {
 		if query == "" {
 			return s, nil
 		}
-		switch {
-		case s.service == 0:
+		if s.service == 0 {
 			return s, notify(panes.NoticeInfo, searchNoServiceYet)
-		case !s.supported():
-			return s, notify(panes.NoticeInfo, fmt.Sprintf(searchNotSupportedFmt, s.serviceName()))
 		}
 		s.filtering = false
 		return s, func() tea.Msg { return searchAskMsg{query: query} }
 	case "down":
-		if s.showsPage() && s.supported() && s.pageState == pageReady {
+		if s.showsPage() && s.page().state == pageReady {
 			s.inPage, s.filtering = true, false
 			return s, nil
 		}
@@ -177,6 +178,12 @@ func (s searchContent) listKey(msg tea.KeyMsg) (searchContent, tea.Cmd) {
 	if list, moved := s.navigate(msg.String()); moved {
 		s.listView = list
 		return s, nil
+	}
+	switch msg.String() {
+	case "enter", "shift+enter", "n", "N", "a", "right", "l":
+		if s.searchOnly() && s.onResult() {
+			return s, notify(panes.NoticeInfo, fmt.Sprintf(resultsNotSupportedFmt, s.serviceName()))
+		}
 	}
 	switch msg.String() {
 	// Inside an artist, tab leaves it first, then switches type.
@@ -245,16 +252,18 @@ func (s searchContent) failed(problem string) searchContent {
 	return s.show()
 }
 
-// found shows a search's results, on the first type that has any. A type the
-// row does not name is left out.
+// found shows a search's results, on the first type that has any. On Apple
+// Music a type the row does not name is left out; on another service each
+// type is kept, and added to the row.
 func (s searchContent) found(query string, results sonoscloud.SearchResults) searchContent {
 	s = s.leaveAll()
 	s.running, s.problem, s.asked = false, "", query
 	s.byType, s.kind = map[sonoscloud.ResultType][]sonoscloud.Result{}, ""
 	for _, group := range results.Groups {
 		for _, r := range group.Results {
-			if _, named := searchTypeNames[r.Type]; named {
+			if slices.Contains(searchTypes, r.Type) || s.searchOnly() {
 				s.byType[r.Type] = append(s.byType[r.Type], r)
+				s = s.withSeen(r.Type)
 			}
 		}
 	}
@@ -264,7 +273,7 @@ func (s searchContent) found(query string, results sonoscloud.SearchResults) sea
 		s.kind = s.guess
 		return s.show()
 	}
-	for _, kind := range searchTypes {
+	for _, kind := range s.types() {
 		if len(s.byType[kind]) > 0 {
 			s.kind = kind
 			break
@@ -273,18 +282,39 @@ func (s searchContent) found(query string, results sonoscloud.SearchResults) sea
 	return s.show()
 }
 
+// types are the type row's types: Apple Music's fixed ones, also before the
+// services are read, or the ones the other service's searches have given so
+// far, so the row stays put.
+func (s searchContent) types() []sonoscloud.ResultType {
+	if !s.searchOnly() {
+		return searchTypes
+	}
+	return s.seen[s.service]
+}
+
+// withSeen adds kind to the service's types, unless it is there. The map is
+// copied, so an earlier copy of the search keeps its own.
+func (s searchContent) withSeen(kind sonoscloud.ResultType) searchContent {
+	if !s.searchOnly() || slices.Contains(s.seen[s.service], kind) {
+		return s
+	}
+	seen := maps.Clone(s.seen)
+	if seen == nil {
+		seen = map[int][]sonoscloud.ResultType{}
+	}
+	seen[s.service] = append(slices.Clone(seen[s.service]), kind)
+	s.seen = seen
+	return s
+}
+
 // switchKind moves to the next type with results in the direction given,
 // passing over the empty ones. At either end it lights that side of the box.
 func (s searchContent) switchKind(dir int) searchContent {
-	at := -1
-	for i, kind := range searchTypes {
-		if kind == s.kind {
-			at = i
-		}
-	}
-	for i := at + dir; at >= 0 && i >= 0 && i < len(searchTypes); i += dir {
-		if len(s.byType[searchTypes[i]]) > 0 {
-			s.kind = searchTypes[i]
+	types := s.types()
+	at := slices.Index(types, s.kind)
+	for i := at + dir; at >= 0 && i >= 0 && i < len(types); i += dir {
+		if len(s.byType[types[i]]) > 0 {
+			s.kind = types[i]
 			return s.show()
 		}
 	}
@@ -312,8 +342,7 @@ func (s searchContent) HoldsHint() bool { return s.note() != "" }
 
 func (s searchContent) resized(rows, width int) tea.Model {
 	s.rows, s.width = rows-searchBoxRows, width
-	s.browser = s.browser.SetSize(s.width, s.rows)
-	return s
+	return s.pagesResized()
 }
 
 func (s searchContent) View() tea.View {
@@ -447,8 +476,12 @@ func (s searchContent) levelLine() string {
 // lit and the empty ones subdued, so the row stays put from one search to the
 // next. Too narrow for all of them, it shows the one in view between ‹ and ›.
 func (s searchContent) typeRow() []headingPart {
+	types := s.types()
+	if len(types) == 0 {
+		return nil
+	}
 	var parts []headingPart
-	for i, kind := range searchTypes {
+	for i, kind := range types {
 		if i > 0 {
 			parts = append(parts, headingPart{text: searchTypeGap})
 		}
@@ -458,25 +491,32 @@ func (s searchContent) typeRow() []headingPart {
 		return fitHeading(parts, s.width)
 	}
 
-	at := 0
-	for i, kind := range searchTypes {
-		if kind == s.kind {
-			at = i
-		}
-	}
+	at := max(slices.Index(types, s.kind), 0)
 	return fitHeading([]headingPart{
 		{text: "‹", style: favouritesArrowStyle(at > 0)},
 		{text: " " + s.typeLabel(s.kind) + " ", style: s.typeStyle(s.kind)},
-		{text: "›", style: favouritesArrowStyle(at < len(searchTypes)-1)},
+		{text: "›", style: favouritesArrowStyle(at < len(types)-1)},
 	}, s.width)
 }
 
 // typeLabel is a type's name, and its count once there are results.
 func (s searchContent) typeLabel(kind sonoscloud.ResultType) string {
 	if s.byType == nil {
-		return searchTypeNames[kind]
+		return typeName(kind)
 	}
-	return fmt.Sprintf("%s %d", searchTypeNames[kind], len(s.byType[kind]))
+	return fmt.Sprintf("%s %d", typeName(kind), len(s.byType[kind]))
+}
+
+// typeName is what the type row calls kind: its own name for a type it does
+// not know, such as "Episodes" for EPISODE.
+func typeName(kind sonoscloud.ResultType) string {
+	if name, ok := searchTypeNames[kind]; ok {
+		return name
+	}
+	if kind == "" {
+		return ""
+	}
+	return string(kind[:1]) + strings.ToLower(string(kind[1:])) + "s"
 }
 
 func (s searchContent) typeStyle(kind sonoscloud.ResultType) lipgloss.Style {
@@ -522,10 +562,8 @@ func resultDetail(r sonoscloud.Result) string {
 	case sonoscloud.TypeAlbum:
 		_, year, _ := r.GenreYear()
 		return joinDetail(artist, year)
-	case sonoscloud.TypeProgram:
-		return r.Summary
 	default:
-		return ""
+		return r.Summary
 	}
 }
 

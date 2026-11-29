@@ -8,7 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/haasted/sonos-tui/internal/browse"
 	"github.com/haasted/sonos-tui/internal/sonoscloud"
+	"github.com/haasted/sonos-tui/internal/ui/browsepage"
 	"github.com/haasted/sonos-tui/internal/ui/panes"
 )
 
@@ -93,23 +95,71 @@ func TestSearchService_TabInTheResultsSwitchesType(t *testing.T) {
 	assert.NotEqual(t, kind, searchOf(m).kind)
 }
 
-// Case: a service the app does not support. The space under the box says so,
-// ↓ does not enter it, and enter on a query says searching it is not
-// supported, without asking the cloud.
-func TestSearchService_AnUnsupportedServiceSaysSo(t *testing.T) {
-	cloud := &fakeCloud{signedIn: true, results: sampleResults()}
-	m := pressKey(servicesShownWith(t, cloud), "tab")
+// Case: a switch to DR. Its own page is asked for and drawn, ↓ enters it,
+// and an album on it does not open.
+func TestSearchService_AnotherServiceShowsItsPage(t *testing.T) {
+	cloud := &fakeCloud{signedIn: true, root: madeUpDRRoot()}
+	m, cmd := pressKeyCmd(servicesShownWith(t, cloud), "tab")
+	assert.Contains(t, plain(searchOf(m).View().Content), fmt.Sprintf(browseLoadingFmt, "DR LYD"))
 
-	assert.Contains(t, plain(searchOf(m).View().Content), fmt.Sprintf(serviceNotSupportedFmt, "DR LYD"))
-	assert.False(t, pressKey(m, "down").search.Content.(searchContent).inPage)
+	m = deliverEach(m, cmd)
 
-	m = typeSearch(m, "p", "1")
-	_, cmd := pressKeyCmd(m, "enter")
-	require.NotNil(t, cmd)
-	notice, ok := cmd().(panes.NoticeMsg)
-	require.True(t, ok)
-	assert.Equal(t, fmt.Sprintf(searchNotSupportedFmt, "DR LYD"), notice.Text)
-	assert.Empty(t, cloud.queries)
+	assert.Equal(t, []int{74247}, cloud.rootsOf)
+	assert.Contains(t, plain(searchOf(m).View().Content), "Podcasts")
+	assert.True(t, pressKey(m, "down").search.Content.(searchContent).inPage)
+	album := madeUpRoot().Sections[1].Entries[0]
+	assert.Equal(t, browseOpenNotYet, noticeText(t, m, browsepage.OpenMsg{Entry: album}))
+}
+
+// Case: a search of DR, whose results are of types Apple Music has not: a
+// series, live channels. DR is searched, every type is on the row by its
+// plain name, and enter on a result says only searching is supported.
+func TestSearchService_AnotherServiceIsSearched(t *testing.T) {
+	cloud := &fakeCloud{signedIn: true, results: drResults()}
+	m := deliverEach(pressKeyCmd(servicesShownWith(t, cloud), "tab"))
+
+	m = searchInOpen(t, m, "p1")
+
+	assert.Equal(t, []int{74247}, cloud.searched)
+	view := plain(searchOf(m).View().Content)
+	assert.Contains(t, view, "Albums 1   Live radio 2")
+	assert.Contains(t, view, "P1 Morgen")
+	assert.Equal(t, fmt.Sprintf(resultsNotSupportedFmt, "DR LYD"), noticeText(t, m, keyMsgFor("enter")))
+}
+
+// Case: two searches of DR, the second with no series. The row keeps the
+// type the first gave, so it does not jump; the type is empty.
+func TestSearchService_AServicesTypesAreKept(t *testing.T) {
+	cloud := &fakeCloud{signedIn: true, results: drResults()}
+	m := deliverEach(pressKeyCmd(servicesShownWith(t, cloud), "tab"))
+	m = searchInOpen(t, m, "p1")
+
+	cloud.results = sonoscloud.SearchResults{Groups: drResults().Groups[1:]}
+	m = searchInOpen(t, pressKey(m, "/"), "p3")
+
+	assert.Contains(t, plain(searchOf(m).View().Content), "Albums 0   Live radio 2")
+	assert.Equal(t, sonoscloud.ResultType("STREAM"), searchOf(m).kind)
+}
+
+// Case: type names. A known one has its plain name; another is called by its
+// own, made plural.
+func TestSearchService_TypeNames(t *testing.T) {
+	assert.Equal(t, "Live radio", typeName("STREAM"))
+	assert.Equal(t, "Episodes", typeName("EPISODE"))
+}
+
+// Case: a switch to DR and back. Apple Music's page, read before, is drawn at
+// once and not asked for again.
+func TestSearchService_EachServiceKeepsItsPage(t *testing.T) {
+	cloud := &fakeCloud{signedIn: true, root: madeUpDRRoot()}
+	m, cmd := pressKeyCmd(servicesShownWith(t, cloud), "tab")
+	m = deliverEach(m, cmd)
+
+	m, cmd = pressKeyCmd(m, "shift+tab")
+	m = deliverEach(m, cmd)
+
+	assert.Equal(t, []int{74247}, cloud.rootsOf)
+	assert.Contains(t, plain(searchOf(m).View().Content), "Paper Houses")
 }
 
 // Case: a service switched to, stored, and read back as at the next start.
@@ -181,6 +231,41 @@ func TestSearchService_TheCloudsAnswerReplacesTheKeptOnes(t *testing.T) {
 
 	m = deliver(m, servicesReadMsg{stored: true, services: oneAccountEach(linked())})
 	assert.Len(t, searchOf(m).services, 4, "a late kept list replaced the cloud's")
+}
+
+// deliverEach runs cmd, the command a key answered with, and delivers what
+// it and the commands after it give.
+func deliverEach(m appModel, cmd tea.Cmd) appModel {
+	for _, msg := range flatten(cmd) {
+		var msgs []tea.Msg
+		m, msgs = deliverAll(m, msg)
+		for _, next := range msgs {
+			m = deliver(m, next)
+		}
+	}
+	return m
+}
+
+// drResults is a made-up DR search: a series, then two live channels.
+func drResults() sonoscloud.SearchResults {
+	return sonoscloud.SearchResults{Groups: []sonoscloud.ResultGroup{
+		{Name: "ALBUMS", Results: []sonoscloud.Result{{Type: sonoscloud.TypeAlbum, Name: "P1 Morgen", Playable: true}}},
+		{Name: "STREAMS", Results: []sonoscloud.Result{
+			{Type: "STREAM", Name: "DR P1", Playable: true},
+			{Type: "STREAM", Name: "DR P3", Playable: true},
+		}},
+	}}
+}
+
+// madeUpDRRoot is a root page as DR's is: one section with no title, of two
+// folders.
+func madeUpDRRoot() browse.Page {
+	return browse.Page{Title: "DR LYD", Sections: []browse.Section{
+		{Kind: browse.SectionStack, Entries: []browse.Entry{
+			{Kind: browse.EntryFolder, Title: "Live", Opens: "containers/live/browse"},
+			{Kind: browse.EntryFolder, Title: "Podcasts", Opens: "containers/ondemand/browse"},
+		}},
+	}}
 }
 
 // second is the command of a pair, to check it alone.

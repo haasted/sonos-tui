@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/haasted/sonos-tui/internal/browse"
+	"github.com/haasted/sonos-tui/internal/sonoscloud"
 	"github.com/haasted/sonos-tui/internal/ui/browsepage"
 	"github.com/haasted/sonos-tui/internal/ui/panes"
 )
@@ -21,7 +22,7 @@ func TestSearchPage_IsReadAndDrawnUnderTheBox(t *testing.T) {
 	m := pressKey(searchModel(t, cloud), "s")
 	speaker, _ := m.activeSpeaker()
 
-	msg := fetchBrowsePage(t.Context(), cloud, speaker.device)()
+	msg := fetchBrowsePage(t.Context(), cloud, speaker.device, sonoscloud.AppleMusic)()
 	m = deliver(m, msg)
 
 	assert.Equal(t, 1, cloud.roots)
@@ -37,14 +38,14 @@ func TestSearchPage_IsKeptButAFailureIsAskedAgain(t *testing.T) {
 	m := pageShown(t)
 	m.search = m.search.Close()
 	m = pressKey(m, "s")
-	assert.Equal(t, pageReady, searchOf(m).pageState, "the kept page was asked for again")
+	assert.Equal(t, pageReady, searchOf(m).page().state, "the kept page was asked for again")
 
 	content := searchOf(m)
-	m = deliver(m, browsePageMsg{speaker: content.pageFor, err: errors.New("down")})
+	m = deliver(m, browsePageMsg{speaker: content.pageFor, service: sonoscloud.AppleMusic, err: errors.New("down")})
 	assert.Contains(t, plain(searchOf(m).View().Content), "Apple Music could not be loaded")
 	m.search = m.search.Close()
 	m = pressKey(m, "s")
-	assert.Equal(t, pageLoading, searchOf(m).pageState)
+	assert.Equal(t, pageLoading, searchOf(m).page().state)
 }
 
 // Case: a page read for another speaker than the one it is now for. It is
@@ -52,9 +53,9 @@ func TestSearchPage_IsKeptButAFailureIsAskedAgain(t *testing.T) {
 func TestSearchPage_APageForAnotherSpeakerIsDropped(t *testing.T) {
 	m := pressKey(searchModel(t, &fakeCloud{signedIn: true}), "s")
 
-	m = deliver(m, browsePageMsg{speaker: "uuid:RINCON_OTHER", page: madeUpRoot()})
+	m = deliver(m, browsePageMsg{speaker: "uuid:RINCON_OTHER", service: sonoscloud.AppleMusic, page: madeUpRoot()})
 
-	assert.Equal(t, pageLoading, searchOf(m).pageState)
+	assert.Equal(t, pageLoading, searchOf(m).page().state)
 }
 
 // Case: ↓ in the empty box, then ↑ at the page's top. The page takes the
@@ -190,8 +191,8 @@ func pageShown(t *testing.T) appModel {
 func pageShownWith(t *testing.T, cloud *fakeCloud) appModel {
 	t.Helper()
 	m := pressKey(searchModel(t, cloud), "s")
-	m = deliver(m, browsePageMsg{speaker: searchOf(m).pageFor, page: madeUpRoot()})
-	require.Equal(t, pageReady, searchOf(m).pageState)
+	m = deliver(m, browsePageMsg{speaker: searchOf(m).pageFor, service: sonoscloud.AppleMusic, page: madeUpRoot()})
+	require.Equal(t, pageReady, searchOf(m).page().state)
 	return m
 }
 

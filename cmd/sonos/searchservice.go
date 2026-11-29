@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -19,8 +18,7 @@ import (
 )
 
 const (
-	serviceNotSupportedFmt = "%s is not supported yet"
-	searchNotSupportedFmt  = "searching %s is not supported yet"
+	resultsNotSupportedFmt = "only searching %s is supported yet"
 	servicesLoading        = "Loading your music services…"
 	searchNoServiceYet     = "the music services are not read yet"
 )
@@ -173,7 +171,8 @@ func (m appModel) applyServicesRead(msg servicesReadMsg) (tea.Model, tea.Cmd) {
 	}
 	m.search.Content = content.withServices(msg.services, msg.saved)
 	slog.Info("the household's music services were read", "services", len(msg.services))
-	return m, storeServices(m.ctx, m.db, msg.services)
+	m, page := m.withOpenPage()
+	return m, tea.Batch(storeServices(m.ctx, m.db, msg.services), page)
 }
 
 // applyStoredServices gives the search the services as last read, unless the
@@ -188,7 +187,7 @@ func (m appModel) applyStoredServices(msg servicesReadMsg) (tea.Model, tea.Cmd) 
 		return m, nil
 	}
 	m.search.Content = content.withServices(msg.services, msg.saved)
-	return m, nil
+	return m.withOpenPage()
 }
 
 // withServices is the search with services to switch between. It stays on
@@ -206,18 +205,20 @@ func (s searchContent) withServices(services []sonoscloud.Registration, saved in
 	return s
 }
 
-// applySearchServiceChosen stores the service switched to, in the background.
+// applySearchServiceChosen asks for the browse page of the service switched
+// to, and stores the choice in the background.
 func (m appModel) applySearchServiceChosen(msg searchServiceChosenMsg) (tea.Model, tea.Cmd) {
+	m, page := m.withOpenPage()
 	if m.db == nil {
-		return m, nil
+		return m, page
 	}
 	db, ctx := m.db, m.ctx
-	return m, func() tea.Msg {
+	return m, tea.Batch(page, func() tea.Msg {
 		if err := db.Settings().Set(ctx, store.SettingSearchService, strconv.Itoa(msg.service)); err != nil {
 			slog.Warn("remembering the search's service", "err", err)
 		}
 		return nil
-	}
+	})
 }
 
 // serviceAt is the index of service in the search's services, or -1.
@@ -239,9 +240,14 @@ func (s searchContent) serviceName() string {
 	return ""
 }
 
-// supported reports whether the app can search and browse the service in
-// use: only Apple Music, as it is the only one built so far.
+// supported reports whether the app can open and play what the service in
+// use offers: only Apple Music so far. Every service can be searched, and its
+// page shown.
 func (s searchContent) supported() bool { return s.service == sonoscloud.AppleMusic }
+
+// searchOnly reports a service the app can search but not open or play
+// from; false before the services are read.
+func (s searchContent) searchOnly() bool { return s.service != 0 && !s.supported() }
 
 // title is the box's name: what it searches, once that is known.
 func (s searchContent) title() string {
@@ -277,10 +283,4 @@ func (s searchContent) switchService(dir int) (searchContent, tea.Cmd) {
 func (s searchContent) serviceDots() string {
 	return dots.Render(s.serviceAt(s.service), len(s.services),
 		dots.Styles{Current: searchHeadingStyle(), Other: groupRuleStyle()})
-}
-
-// notSupported is the note the space under the box shows for a service the
-// app cannot browse yet.
-func (s searchContent) notSupported() string {
-	return fmt.Sprintf(serviceNotSupportedFmt, s.serviceName())
 }
