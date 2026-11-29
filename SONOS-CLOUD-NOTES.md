@@ -238,6 +238,18 @@ Measured 2026-11-15:
 - `/api/content/v1/households/{household}/services` and `…/accounts`
   answer 404: there is no list of the household's accounts there.
 
+Measured 2026-11-29 on the other services, with the queries "p1" and
+"nyheder": the same search works for each, and each answer groups its
+results by type, as Apple Music's does. The types differ:
+
+- **DR LYD (74247):** `ALBUMS` (podcast series, `urn:dr:radio:series:…`),
+  `STREAMS` (live channels, `urn:dr:radio:channel:…`) and `CONTAINERS` (a
+  genre folder, `ondemand:genre:…`, not playable). Which types come back
+  depends on the query.
+- **Sonos Radio (77575):** `STREAMS` only, with TuneIn ids (`tunein:…`).
+- **myTuner Radio (68615):** `STREAMS` (`r:…`) and `PODCASTS` (`p:…`, not
+  playable).
+
 ### Results
 
 Each resource has:
@@ -427,6 +439,10 @@ GET /api/content/v2/households/{household}/services/{service}/accounts/{account}
 **The reader's library uses library ids only.** Its entries, and the ids inside their `defaults`, are `libraryalbum:l.…`, `librarytrack:i.…`, `libraryartist:r.…` and `libraryplaylist:p.…`: in the library albums, the library songs and the recently added, every artist id is a `libraryartist` and every song's album a `libraryalbum`. Nothing seen there names the catalogue item. Library albums have `ACTION_PLAY`, but whether the play code can play them, which builds queue addresses from catalogue ids, is not measured. The library's Albums folder is in title order, a leading "The" left out; "Recently Added" is a folder of its own.
 
 **DR's root** had one section with two folders, Live and Podcasts. Live holds three folders (national, P4 districts, P5 districts) of live channels: `ITEM_STATION`, resource `STREAM`, object ids `urn:dr:radio:channel:…`, with `ACTION_PLAY`. Podcasts holds A–Å (692 series, 100 at a time), genres and themes; a series is an album (`urn:dr:radio:series:…`) with `ACTION_PLAY`.
+
+**Sonos Radio's root** (measured 2026-11-29) had 27 sections, all `SECTION_RAIL` with size `REGULAR` and subtype `SUBTYPE_CARD`: "Favorites", "Trending Now", then themes and genres. Every entry was an `ITEM_STATION` with `ACTION_PLAY`, and every section had an `href`.
+
+**myTuner Radio's root** (measured 2026-11-29) had one section of folders: Stations, Podcasts, Recommended, Near Me and more.
 
 **Cost:** 0.4 to 2.7 s a page. A library page of 100 entries is up to about 240 KB.
 
