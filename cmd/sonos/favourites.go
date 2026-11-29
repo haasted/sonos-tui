@@ -18,7 +18,7 @@ import (
 	"github.com/haasted/sonos-tui/internal/ui/theme"
 )
 
-// favouriteKinds is the order ← and → walk the media types in.
+// favouriteKinds is the order tab and shift+tab walk the media types in.
 var favouriteKinds = []store.FavouriteKind{
 	store.FavouriteTrack, store.FavouriteAlbum, store.FavouritePlaylist, store.FavouriteStation,
 }
@@ -101,6 +101,7 @@ type favouritesContent struct {
 	removed   []store.Favourite   // removed while the modal is open, the last on top
 	coming    int64               // the id put back and still fading in; 0 for none
 	comingGen int                 // the generation of the last put back's fade
+	typeBump  bool                // the lit edge is a press against the first or last type
 	loading   bool
 	err       error
 }
@@ -112,8 +113,8 @@ var (
 
 func (favouritesContent) Init() tea.Cmd { return nil }
 
-// Update moves through the list, switches media type with ← and →, filters
-// with /, and asks for the favourite under the cursor to be played.
+// Update moves through the list, switches media type with tab and shift+tab,
+// filters with /, and asks for the favourite under the cursor to be played.
 func (f favouritesContent) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if wheel, ok := msg.(tea.MouseWheelMsg); ok {
 		var delta int
@@ -135,9 +136,9 @@ func (f favouritesContent) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return f, nil
 	}
 
-	// The filter box has the keys while it is open, as in the queue, except
-	// ← and →: they type nothing, so they switch type with the box still open.
-	if f.filtering && key.String() != "left" && key.String() != "right" {
+	// The filter box has the keys while it is open, as in the queue, except tab
+	// and shift+tab: they type nothing, so they switch type with the box open.
+	if f.filtering && key.String() != "tab" && key.String() != "shift+tab" {
 		f.listView = f.filterKey(favouritesFilter, key.String())
 		return f, nil
 	}
@@ -148,10 +149,15 @@ func (f favouritesContent) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	switch key.String() {
-	case "left":
-		return f.switchKind(-1)
-	case "right":
+	case "tab":
 		return f.switchKind(1)
+	case "shift+tab":
+		return f.switchKind(-1)
+	// ← and → have no use here yet, so they only light that side of the box.
+	case "left":
+		f.listView, f.typeBump = f.bump(bumpLeft), false
+	case "right":
+		f.listView, f.typeBump = f.bump(bumpRight), false
 	case "enter":
 		return f, f.ask(startPlay)
 	case "shift+enter":
@@ -213,6 +219,7 @@ func (f favouritesContent) switchKind(dir int) (favouritesContent, tea.Cmd) {
 		} else {
 			f.listView = f.bump(bumpRight)
 		}
+		f.typeBump = true
 		return f, nil
 	}
 
@@ -307,7 +314,7 @@ func (f favouritesContent) faded(gen int) (favouritesContent, tea.Cmd) {
 
 // settle takes the removed favourites off the list. The cursor stays on the
 // favourite it was on; the last of a media type moves to another type, and
-// the new type is remembered as ← and → would.
+// the new type is remembered as tab and shift+tab would.
 func (f favouritesContent) settle() (favouritesContent, tea.Cmd) {
 	if len(f.going) == 0 {
 		return f, nil
@@ -396,7 +403,7 @@ func (f favouritesContent) ofKind() []store.Favourite {
 	return items
 }
 
-// kinds are the media types that have favourites, in the order ← and → walk.
+// kinds are the media types that have favourites, in the order tab walks.
 func (f favouritesContent) kinds() []store.FavouriteKind {
 	var kinds []store.FavouriteKind
 	for _, kind := range favouriteKinds {
@@ -491,7 +498,7 @@ func (f favouritesContent) headingParts() []headingPart {
 	}
 	right := []headingPart{{text: favouritesKindStyle().Render(name) + marks}}
 	// The count goes first when the box is too narrow for all of it: the
-	// type is what ← and → change, so it stays in view longest. The dots
+	// type is what tab changes, so it stays in view longest. The dots
 	// go with it, never alone.
 	if headingWidth(left)+headingWidth(right) >= f.width && len(left) > 1 {
 		left = left[:1]
@@ -565,12 +572,12 @@ func favouriteKindNameWidth() int {
 }
 
 // dotStyle draws the dot of each type in present: the type in view lit.
-// While a press against an end lights that border, the end dot flashes in
-// the same colour and cools with it.
+// While a press against the first or last type lights that border, the end
+// dot flashes in the same colour and cools with it.
 func (f favouritesContent) dotStyle(present []store.FavouriteKind) func(i int) lipgloss.Style {
 	end := map[bumpEdge]int{bumpLeft: 0, bumpRight: len(present) - 1}
 	return func(i int) lipgloss.Style {
-		if at, ok := end[f.edge]; ok && at == i {
+		if at, ok := end[f.edge]; ok && at == i && f.typeBump {
 			if heat := f.heat(); heat >= bumpVisibleAt {
 				return lipgloss.NewStyle().Bold(true).Foreground(bumpColour(heat))
 			}
@@ -582,8 +589,8 @@ func (f favouritesContent) dotStyle(present []store.FavouriteKind) func(i int) l
 	}
 }
 
-// presentKinds are the types that have favourites, in the order ← and →
-// step through them. Only they get a dot.
+// presentKinds are the types that have favourites, in the order tab steps
+// through them. Only they get a dot.
 func (f favouritesContent) presentKinds() []store.FavouriteKind {
 	var out []store.FavouriteKind
 	for _, kind := range favouriteKinds {
@@ -596,7 +603,7 @@ func (f favouritesContent) presentKinds() []store.FavouriteKind {
 
 // favouritesKindStyle draws the media type in the border's rose taken nearly
 // to white, or to its deepest on a light ground, so it stands out from the
-// rose text beside it: it is what ← and → change, and what the list holds.
+// rose text beside it: it is what tab changes, and what the list holds.
 func favouritesKindStyle() lipgloss.Style {
 	return lipgloss.NewStyle().Bold(true).
 		Foreground(theme.LightDark(lipgloss.Color("#831843"), lipgloss.Color("#FCE7F3")))

@@ -82,6 +82,25 @@ func TestHelp_ThePlayerPopupHoldsNoQueueKeys(t *testing.T) {
 	}
 }
 
+// Case: the favourites' popup. tab and shift+tab switch type, as in the
+// search, so the popup must name them for it.
+func TestHelp_TheFavouritesPopupNamesTabForTheType(t *testing.T) {
+	want := map[string]string{"tab": "next type", "⇧tab": "previous type"}
+	got := map[string]string{}
+	for _, column := range favouritesHelp {
+		for _, section := range column {
+			for _, key := range section.keys {
+				got[key.keys] = key.what
+			}
+		}
+	}
+	for key, desc := range want {
+		if !strings.HasPrefix(got[key], desc) {
+			t.Errorf("the favourites popup gives %q as %q, want it to start with %q", key, got[key], desc)
+		}
+	}
+}
+
 // Case: the queue's own popup, which must say how to move the list and how to
 // leave it.
 func TestHelp_TheQueuePopupCoversTheList(t *testing.T) {
@@ -358,6 +377,10 @@ func keyMsgFor(key string) tea.KeyMsg {
 		return tea.KeyPressMsg{Code: tea.KeyEnd}
 	case "space":
 		return tea.KeyPressMsg{Code: tea.KeySpace}
+	case "tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab}
+	case "shift+tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
 	case "ctrl+c", "ctrl+u", "ctrl+d":
 		return tea.KeyPressMsg{Code: rune(key[len(key)-1]), Mod: tea.ModCtrl}
 	default:

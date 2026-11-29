@@ -30,31 +30,33 @@ func TestFavouritesFilter_TheBoxTakesTheKeys(t *testing.T) {
 	assert.Empty(t, f.going, "x removed a favourite while typing")
 }
 
-// Case: ← and → after the box is left with enter. The filter stays and
+// Case: shift+tab after the box is left with enter. The filter stays and
 // narrows the next type too, so one search runs across the pages.
 func TestFavouritesFilter_TheFilterStaysAcrossTypes(t *testing.T) {
 	f := pressOnFavourites(filteredFavourites(), "/", "d", "o", "j", "a", "enter")
 
-	f = pressOnFavourites(f, "left")
+	f = pressOnFavourites(f, "shift+tab")
 
 	assert.Equal(t, store.FavouriteTrack, f.kind)
 	assert.Equal(t, "doja", f.filter)
 	assert.Equal(t, []string{"Paint The Town Red"}, favouriteTitles(f), "the artist did not match")
 }
 
-// Case: ← and → while the box is still open. They switch type, and the box
-// stays open with what was typed, so the search goes on on the next page.
-func TestFavouritesFilter_ArrowsSwitchTypeWhileTyping(t *testing.T) {
+// Case: tab and shift+tab while the box is still open. They type nothing and
+// switch type, and the box stays open with what was typed.
+func TestFavouritesFilter_TabSwitchesTypeWhileTyping(t *testing.T) {
 	f := pressOnFavourites(filteredFavourites(), "/", "d", "o", "j", "a")
 
-	f = pressOnFavourites(f, "left")
+	f = pressOnFavourites(f, "shift+tab")
 
-	assert.Equal(t, store.FavouriteTrack, f.kind, "← did not switch type while typing")
+	assert.Equal(t, store.FavouriteTrack, f.kind, "shift+tab did not switch type while typing")
+	assert.Equal(t, "doja", f.filter, "shift+tab typed into the box")
 	assert.True(t, f.filtering, "switching type closed the box")
 	assert.Equal(t, []string{"Paint The Town Red"}, favouriteTitles(f))
 
-	f = pressOnFavourites(f, "right")
-	assert.Equal(t, store.FavouritePlaylist, f.kind, "→ did not switch back")
+	f = pressOnFavourites(f, "tab")
+	assert.Equal(t, store.FavouritePlaylist, f.kind, "tab did not switch back")
+	assert.Equal(t, "doja", f.filter, "tab typed into the box")
 }
 
 // Case: x on a filtered list. It removes the favourite shown under the
