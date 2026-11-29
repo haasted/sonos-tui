@@ -1,0 +1,67 @@
+{
+ "type": "TEMPLATE_PROVIDER_HOME_PAGE",
+ "title": "Apple Music",
+ "providerInfo": {"id": "52231", "name": "Apple Music", "slug": "apple-music"},
+ "resource": {"id": {"accountId": "2", "objectId": "root", "serviceId": "52231"}, "type": "CONTAINER"},
+ "shortcuts": [],
+ "sections": {
+  "items": [
+   {
+    "id": "srn:content:audio:container:browseviewlibraryroot%3Alibraryroot#52231:2",
+    "type": "SECTION_STACK", "title": "Library", "size": "LARGE", "subtype": null,
+    "items": [
+     {"type": "ITEM_AUDIO", "title": "Artists", "actions": ["ACTION_FAVORITES"],
+      "href": "https://api.ws.sonos.com/content/api/v2/households/Sonos_home.cloud/services/52231/accounts/2/containers/libraryfolder%3Af.1/browse?filterExplicit=false&muse2=true&defaults=e30",
+      "resource": {"type": "CONTAINER", "id": {"accountId": "2", "objectId": "libraryfolder%3Af.1", "serviceId": "52231"}}},
+     {"type": "ITEM_PLAYLIST", "title": "Songs", "actions": ["ACTION_PLAY", "ACTION_FAVORITES"],
+      "href": "https://api.ws.sonos.com/content/api/v2/households/Sonos_home.cloud/services/52231/accounts/2/playlists/librarysongs%3As.1/browse?filterExplicit=false&muse2=true&defaults=e30",
+      "resource": {"type": "PLAYLIST", "id": {"accountId": "2", "objectId": "librarysongs%3As.1", "serviceId": "52231"}}}
+    ]
+   },
+   {
+    "id": "srn:content:audio:container:browseviewroom%3Apicks#52231:2",
+    "type": "SECTION_RAIL", "title": "Made-up Picks", "size": "REGULAR", "subtype": "SUBTYPE_CARD",
+    "href": "https://api.ws.sonos.com/content/api/v2/households/Sonos_home.cloud/services/52231/accounts/2/containers/browseviewroom%3Apicks/browse?filterExplicit=false&muse2=true&defaults=e30",
+    "items": [
+     {"type": "ITEM_PLAYLIST", "title": "Morning Mix", "subtitle": "Made-up Curator", "isExplicit": false,
+      "actions": ["ACTION_PLAY", "ACTION_FAVORITES"],
+      "href": "https://api.ws.sonos.com/content/api/v2/households/Sonos_home.cloud/services/52231/accounts/2/playlists/playlist%3Apl.1/browse?filterExplicit=false&muse2=true&defaults=e30",
+      "resource": {"type": "PLAYLIST", "id": {"accountId": "2", "objectId": "playlist%3Apl.1", "serviceId": "52231"}}},
+     {"type": "ITEM_ALBUM", "title": "Paper Houses", "subtitle": "A Made-up Band",
+      "actions": ["ACTION_PLAY", "ACTION_FAVORITES"],
+      "href": "https://api.ws.sonos.com/content/api/v2/households/Sonos_home.cloud/services/52231/accounts/2/albums/album%3A1/browse?filterExplicit=false&muse2=true&defaults=e30",
+      "resource": {"type": "ALBUM", "id": {"accountId": "2", "objectId": "album%3A1", "serviceId": "52231"}}}
+    ]
+   },
+   {
+    "id": "srn:content:audio:container:browseviewroom%3Amoods#52231:2",
+    "type": "SECTION_RAIL", "title": "Made-up Moods", "size": "REGULAR", "subtype": "SUBTYPE_CARD",
+    "href": "https://api.ws.sonos.com/content/api/v2/households/Sonos_home.cloud/services/52231/accounts/2/containers/browseviewroom%3Amoods/browse?filterExplicit=false&muse2=true&defaults=e30",
+    "items": [
+     {"type": "ITEM_AUDIO", "title": "Calm", "subtitle": "Mood", "actions": ["ACTION_FAVORITES"],
+      "href": "https://api.ws.sonos.com/content/api/v2/households/Sonos_home.cloud/services/52231/accounts/2/containers/curator%3A1/browse?filterExplicit=false&muse2=true&defaults=e30",
+      "resource": {"type": "CONTAINER", "id": {"accountId": "2", "objectId": "curator%3A1", "serviceId": "52231"}}}
+    ]
+   },
+   {
+    "id": "srn:content:audio:container:browseviewroom%3Aradio#52231:2",
+    "type": "SECTION_RAIL", "title": "Made-up Radio", "size": "REGULAR", "subtype": "SUBTYPE_CARD",
+    "href": "https://api.ws.sonos.com/content/api/v2/households/Sonos_home.cloud/services/52231/accounts/2/containers/browseviewroom%3Aradio/browse?filterExplicit=false&muse2=true&defaults=e30",
+    "items": [
+     {"type": "ITEM_STATION", "title": "Station One", "subtitle": "Station", "stream": ["STREAM_LIVE"],
+      "actions": ["ACTION_PLAY", "ACTION_FAVORITES"],
+      "href": "https://api.ws.sonos.com/content/api/v2/households/Sonos_home.cloud/services/52231/accounts/2/streams/hls%3Ara.1/browse?filterExplicit=false&muse2=true&defaults=e30",
+      "resource": {"type": "STREAM", "id": {"accountId": "2", "objectId": "hls%3Ara.1", "serviceId": "52231"}}}
+    ]
+   },
+   {
+    "id": "srn:content:audio:container:new#52231:2",
+    "type": "SECTION_GRID", "title": "A Kind Not Known Yet",
+    "items": [
+     {"type": "ITEM_SOMETHING", "title": "Something", "actions": [],
+      "resource": {"type": "THING", "id": {"accountId": "2", "objectId": "thing%3A1", "serviceId": "52231"}}}
+    ]
+   }
+  ]
+ }
+}

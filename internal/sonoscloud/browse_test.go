@@ -153,10 +153,11 @@ func TestOpenAlbum_AWrongHousehold(t *testing.T) {
 type fakeBrowse struct {
 	srv            *httptest.Server
 	album, artist  []byte
-	containerPages int  // how many container pages have entries, each with a nextUri but the last
-	gone           bool // answer every request 410
-	longAlbum      int  // the tracks a made-up long album holds; 0 serves the Blackstar fixture
-	tracksFail     bool // answer every track list 500
+	root           []byte // a service's root page
+	containerPages int    // how many container pages have entries, each with a nextUri but the last
+	gone           bool   // answer every request 410
+	longAlbum      int    // the tracks a made-up long album holds; 0 serves the Blackstar fixture
+	tracksFail     bool   // answer every track list 500
 
 	mu      sync.Mutex
 	paths   []string
@@ -288,7 +289,10 @@ func TestOpenArtist_AFailureIsNotKept(t *testing.T) {
 
 func newFakeBrowse(t *testing.T) *fakeBrowse {
 	t.Helper()
-	f := &fakeBrowse{album: readFixture(t, "album_blackstar.json"), artist: readFixture(t, "artist_bowie.json")}
+	f := &fakeBrowse{
+		album: readFixture(t, "album_blackstar.json"), artist: readFixture(t, "artist_bowie.json"),
+		root: readFixture(t, "root_made_up.json"),
+	}
 	f.srv = fakeWebApp(t, func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.paths = append(f.paths, r.URL.EscapedPath())
@@ -307,6 +311,8 @@ func newFakeBrowse(t *testing.T) *fakeBrowse {
 			w.Write(f.album)
 		case strings.Contains(r.URL.EscapedPath(), "/artists/"):
 			w.Write(f.artist)
+		case strings.HasSuffix(r.URL.EscapedPath(), "/containers/root/browse"):
+			w.Write(f.root)
 		case strings.Contains(r.URL.EscapedPath(), "/containers/"):
 			w.Write(f.containerPage(r.URL.Query().Get("offset")))
 		default:
