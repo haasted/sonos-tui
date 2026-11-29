@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/haasted/sonos-tui/internal/browse"
 	"github.com/haasted/sonos-tui/internal/ui/panes"
 )
 
@@ -58,9 +59,13 @@ func newPage() pageModel {
 
 // newContent is the page with the library first and the rails drawn in mode.
 func newContent(mode railMode) pageContent {
-	sections := []pageSection{librarySection()}
-	for _, r := range madeUpRails {
-		sections = append(sections, pickSection(r, mode))
+	var sections []pageSection
+	for _, s := range madeUpPage.Sections {
+		if s.Kind == browse.SectionStack {
+			sections = append(sections, stackSection(s))
+		} else {
+			sections = append(sections, pickSection(s, mode))
+		}
 	}
 	return pageContent{sections: sections, mode: mode}
 }

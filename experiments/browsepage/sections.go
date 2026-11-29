@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/haasted/sonos-tui/internal/browse"
 	"github.com/haasted/sonos-tui/internal/ui/dots"
 	"github.com/haasted/sonos-tui/internal/ui/grid"
 	"github.com/haasted/sonos-tui/internal/ui/rail"
@@ -23,28 +24,6 @@ const (
 	railsTeaser                     // a grid of a few, then "view all"
 )
 
-// entryKind is what an entry does when chosen: open, play, or either.
-type entryKind int
-
-const (
-	kindOpenOrPlay entryKind = iota // a playlist or an album
-	kindOpen                        // a folder, such as a mood or a curator
-	kindPlay                        // a station
-)
-
-// railEntry is one entry of a rail of picks.
-type railEntry struct {
-	title string
-	kind  entryKind
-	all   bool // the teaser's "view all", not an entry of the rail
-}
-
-// pickRail is a section of picks: a title and its entries, as the API sends one.
-type pickRail struct {
-	title   string
-	entries []railEntry
-}
-
 // pageSection is one section of the page. A key that would leave it, such
 // as down from its last line, moves the page's cursor instead.
 type pageSection interface {
@@ -61,12 +40,13 @@ type pageSection interface {
 // gridSection is a grid of entries as a page section: the library, or a
 // rail's teaser.
 type gridSection struct {
-	grid grid.Grid[railEntry]
-	rail string // the rail a teaser stands for; empty for the library
+	grid  grid.Grid[browse.Entry]
+	rail  string // the rail a teaser stands for; empty for the library
+	allAt int    // the index of the teaser's "view all"; -1 when none
 }
 
 // railSection is a rail of picks as a page section.
-type railSection struct{ rail rail.Rail[railEntry] }
+type railSection struct{ rail rail.Rail[browse.Entry] }
 
 var (
 	_ pageSection = gridSection{}
@@ -101,8 +81,8 @@ func (s gridSection) enter() string {
 	switch {
 	case !ok:
 		return ""
-	case e.all:
-		return "would show all of " + s.rail
+	case s.grid.Cursor() == s.allAt:
+		return "would show all of " + s.rail + " (" + e.Title + ")"
 	}
 	return action(e)
 }
@@ -137,40 +117,44 @@ func (s railSection) enter() string {
 	return ""
 }
 
-// librarySection is the library's stack as a grid.
-func librarySection() pageSection {
-	g := grid.New("Your Apple Music Library", libraryEntries, entryTitle)
+// stackSection draws a stack as a grid.
+func stackSection(s browse.Section) pageSection {
+	g := grid.New(s.Title, s.Entries, entryTitle)
 	g.Styles = gridStyles()
-	return gridSection{grid: g}
+	return gridSection{grid: g, allAt: -1}
 }
 
-// pickSection draws r the way mode says.
-func pickSection(r pickRail, mode railMode) pageSection {
+// pickSection draws a rail the way mode says: as a rail, or as a teaser grid
+// of its first entries and "view all".
+func pickSection(s browse.Section, mode railMode) pageSection {
 	if mode == railsTeaser {
-		entries := r.entries[:min(teaserSize, len(r.entries))]
-		if len(r.entries) > teaserSize {
+		entries := s.Entries[:min(teaserSize, len(s.Entries))]
+		allAt := -1
+		if len(s.Entries) > teaserSize {
+			allAt = len(entries)
 			entries = append(entries[:len(entries):len(entries)],
-				railEntry{title: fmt.Sprintf("View all %d →", len(r.entries)), all: true})
+				browse.Entry{Title: fmt.Sprintf("View all %d →", len(s.Entries))})
 		}
-		g := grid.New(r.title, entries, entryTitle)
+		g := grid.New(s.Title, entries, entryTitle)
 		g.Styles = gridStyles()
-		return gridSection{grid: g, rail: r.title}
+		return gridSection{grid: g, rail: s.Title, allAt: allAt}
 	}
-	rl := rail.New(r.title, r.entries, entryTitle)
+	rl := rail.New(s.Title, s.Entries, entryTitle)
 	rl.Styles = rail.Styles{Heading: gridStyles(), Entry: gridStyles().Entry, Dots: dots.Styles{
 		Current: gridStyles().Title, Other: gridStyles().Rule,
 	}}
 	return railSection{rail: rl}
 }
 
-func entryTitle(e railEntry) string { return e.title }
+func entryTitle(e browse.Entry) string { return e.Title }
 
-// action is what enter on e would do in the client.
-func action(e railEntry) string {
-	if e.kind == kindPlay {
-		return "would play " + e.title
+// action is what enter on e would do in the client: open it when it has a
+// page, else play it.
+func action(e browse.Entry) string {
+	if e.CanOpen() {
+		return "would open " + e.Title
 	}
-	return "would open " + e.title
+	return "would play " + e.Title
 }
 
 // gridStyles are copies of the search's colours: its group heading's title
