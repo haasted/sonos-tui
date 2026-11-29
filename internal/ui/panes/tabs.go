@@ -544,19 +544,22 @@ func (t Tabs) headerRow() (string, []tabCell) {
 		tryRight = !tryRight
 	}
 
-	row := lipgloss.JoinHorizontal(lipgloss.Top, labels[lo:hi+1]...)
-	cells := cellsFor(lo, hi, widths)
-	if lo > 0 {
-		indicator := inactiveTabStyle.Render("‹")
-		row = indicator + row
-		// A blank of the same width first, so the notes stay under their own
-		// tabs once the row has been pushed along by the indicator.
-		cells = append([]tabCell{{index: -1, width: lipgloss.Width(indicator)}}, cells...)
-	}
-	if hi < len(t.Items)-1 {
-		row += inactiveTabStyle.Render("›")
-	}
+	// Both indicators are always drawn, dim where nothing is hidden, so the
+	// tabs do not move when one side starts to hide rooms.
+	left := arrowStyle(lo > 0).Render("‹")
+	row := left + lipgloss.JoinHorizontal(lipgloss.Top, labels[lo:hi+1]...) +
+		arrowStyle(hi < len(t.Items)-1).Render("›")
+	// A blank of the indicator's width first, so the notes stay under their tabs.
+	cells := append([]tabCell{{index: -1, width: lipgloss.Width(left)}}, cellsFor(lo, hi, widths)...)
 	return row, cells
+}
+
+// arrowStyle draws a scroll indicator, dim when nothing is hidden on its side.
+func arrowStyle(hiding bool) lipgloss.Style {
+	if hiding {
+		return inactiveTabStyle
+	}
+	return restingArrowStyle
 }
 
 // cellsFor is the visible tabs and the width each ended up taking.
@@ -632,6 +635,12 @@ var (
 			Foreground(theme.LightDark(lipgloss.Color("#9CA3AF"), lipgloss.Color("#6B7280")))
 
 	followingTabStyle = lipgloss.NewStyle().
+				Padding(0, 1).
+				Foreground(theme.LightDark(lipgloss.Color("#9CA3AF"), lipgloss.Color("#6B7280")))
+
+	// restingArrowStyle draws ‹ or › where nothing is hidden: kept in place so
+	// the tabs do not move, and as dim as a follower, since it cannot go anywhere.
+	restingArrowStyle = lipgloss.NewStyle().
 				Padding(0, 1).
 				Foreground(theme.LightDark(lipgloss.Color("#9CA3AF"), lipgloss.Color("#6B7280")))
 
