@@ -117,9 +117,12 @@ func (r Rail[T]) Column() int { return 0 }
 // CursorLine is the line of View the cursor is on, the heading counted.
 func (r Rail[T]) CursorLine() int { return r.row + 1 }
 
+// Index is the index of the entry under the cursor.
+func (r Rail[T]) Index() int { return r.column*Rows + r.row }
+
 // Selected is the entry under the cursor.
 func (r Rail[T]) Selected() (T, bool) {
-	n := r.column*Rows + r.row
+	n := r.Index()
 	if n >= len(r.entries) {
 		var zero T
 		return zero, false

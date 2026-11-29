@@ -1,37 +1,28 @@
-// Command browsepage tries out how a service's browse page is drawn, with
-// made-up entries only: the library as a grid, then the rails of picks,
-// which 2 and 3 draw as rails or as teaser grids.
+// Command browsepage shows a service's browse page drawn by the browsepage
+// component, from a made-up page shaped as Apple Music's. Nothing plays:
+// the last line says what a key would have done in the client.
 package main
 
 import (
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/haasted/sonos-tui/internal/browse"
+	"github.com/haasted/sonos-tui/internal/ui/browsepage"
+	"github.com/haasted/sonos-tui/internal/ui/dots"
+	"github.com/haasted/sonos-tui/internal/ui/grid"
 	"github.com/haasted/sonos-tui/internal/ui/panes"
+	"github.com/haasted/sonos-tui/internal/ui/rail"
+	"github.com/haasted/sonos-tui/internal/ui/theme"
 )
 
-// sectionGap is the blank lines between two sections of the page.
-const sectionGap = 1
+// pageContent is the browse page as a modal's content.
+type pageContent struct{ page browsepage.Page }
 
-// pageContent is the page of sections in the modal: one has the cursor, and
-// the page scrolls to keep it in view.
-type pageContent struct {
-	sections []pageSection
-	focus    int      // the section with the cursor
-	mode     railMode // how the rails are drawn
-	top      int      // the first line in view
-	width    int
-	rows     int
-}
-
-// pageModel holds the page in a fixed modal, as the search draws one, and
-// says on the last line what a key would have done in the client.
+// pageModel holds the page in a fixed modal, as the search draws one.
 type pageModel struct {
 	modal         panes.Modal
 	said          string // what the last action would have done
@@ -51,23 +42,10 @@ func main() {
 }
 
 func newPage() pageModel {
-	modal := panes.NewModal(newContent(railsRail))
+	modal := panes.NewModal(pageContent{page: browsepage.New(madeUpPage, styles())})
 	modal.Mode = panes.ModalFixed
 	modal, _ = modal.Open()
 	return pageModel{modal: modal}
-}
-
-// newContent is the page with the library first and the rails drawn in mode.
-func newContent(mode railMode) pageContent {
-	var sections []pageSection
-	for _, s := range madeUpPage.Sections {
-		if s.Kind == browse.SectionStack {
-			sections = append(sections, stackSection(s))
-		} else {
-			sections = append(sections, pickSection(s, mode))
-		}
-	}
-	return pageContent{sections: sections, mode: mode}
 }
 
 func (m pageModel) Init() tea.Cmd { return nil }
@@ -78,104 +56,54 @@ func (m pageModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.modal = m.modal.SetSize(msg.Width, msg.Height-1)
-		m.modal.Content = content.sized(m.modal.ContentColumns(), m.modal.ContentRows()).scrolled()
+		content.page = content.page.SetSize(m.modal.ContentColumns(), m.modal.ContentRows())
 	case tea.KeyMsg:
-		switch msg.String() {
-		case "q", "ctrl+c", "esc":
+		if s := msg.String(); s == "q" || s == "ctrl+c" || s == "esc" {
 			return m, tea.Quit
-		case "2", "3":
-			mode := railMode(msg.String()[0] - '0')
-			m.modal.Content, m.said = newContent(mode).sized(content.width, content.rows), ""
-		case "enter":
-			m.said = content.sections[content.focus].enter()
-		default:
-			m.modal.Content = content.move(msg).scrolled()
 		}
+		var cmd tea.Cmd
+		content.page, cmd = content.page.Update(msg)
+		m.modal.Content = content
+		return m, cmd
+	case browsepage.OpenMsg:
+		m.said = "would open " + msg.Entry.Title
+	case browsepage.PlayMsg:
+		m.said = "would play " + msg.Entry.Title
+	case browsepage.ViewAllMsg:
+		m.said = "view all of " + msg.Section.Title + ": not implemented yet"
 	}
+	m.modal.Content = content
 	return m, nil
 }
 
-// sized gives the page and each of its sections the room they have.
-func (c pageContent) sized(width, rows int) pageContent {
-	c.width, c.rows = width, rows
-	c.sections = slices.Clone(c.sections)
-	for i, s := range c.sections {
-		c.sections[i] = s.resized(width)
-	}
-	return c
-}
-
-// move hands msg to the section with the cursor, or, when it would leave
-// that section, moves the cursor into the one above or below.
-func (c pageContent) move(msg tea.KeyMsg) pageContent {
-	c.sections = slices.Clone(c.sections)
-	s := c.sections[c.focus]
-	if !s.leaves(msg) {
-		c.sections[c.focus] = s.update(msg)
-		return c
-	}
-	switch msg.String() {
-	case "down", "j":
-		if c.focus < len(c.sections)-1 {
-			c.focus++
-			c.sections[c.focus] = c.sections[c.focus].arrive(false, s.column())
-		}
-	case "up", "k":
-		if c.focus > 0 {
-			c.focus--
-			c.sections[c.focus] = c.sections[c.focus].arrive(true, s.column())
-		}
-	}
-	return c
-}
-
-// layout draws every section and says on which line the cursor is.
-func (c pageContent) layout() (lines []string, cursor int) {
-	for i, s := range c.sections {
-		if i > 0 {
-			lines = append(lines, make([]string, sectionGap)...)
-		}
-		if i == c.focus {
-			cursor = len(lines) + s.cursorLine()
-		}
-		lines = append(lines, strings.Split(s.view(i == c.focus), "\n")...)
-	}
-	return lines, cursor
-}
-
-// scrolled moves the view only as far as needed to keep the cursor in it,
-// with the line above the cursor shown too where it can be.
-func (c pageContent) scrolled() pageContent {
-	if c.rows <= 0 {
-		return c
-	}
-	_, cursor := c.layout()
-	switch {
-	case cursor < c.top+1:
-		c.top = max(cursor-1, 0)
-	case cursor >= c.top+c.rows:
-		c.top = cursor - c.rows + 1
-	}
-	return c
+func (m pageModel) View() tea.View {
+	status := lipgloss.NewStyle().Faint(true).Render(
+		"arrows/hjkl move · enter acts · q quits   " + m.said)
+	backdrop := strings.Repeat("\n", max(m.height-2, 0))
+	v := tea.NewView(m.modal.ViewOver(lipgloss.NewStyle().Width(m.width).Render(backdrop)) + "\n" + status)
+	v.AltScreen = true
+	return v
 }
 
 func (c pageContent) Init() tea.Cmd { return nil }
 
 func (c pageContent) Update(tea.Msg) (tea.Model, tea.Cmd) { return c, nil }
 
-func (c pageContent) View() tea.View {
-	lines, _ := c.layout()
-	end := min(c.top+c.rows, len(lines))
-	return tea.NewView(strings.Join(lines[min(c.top, end):end], "\n"))
-}
+func (c pageContent) View() tea.View { return tea.NewView(c.page.View()) }
 
-func (m pageModel) View() tea.View {
-	content, _ := m.modal.Content.(pageContent)
-	modes := map[railMode]string{railsRail: "2 rails", railsTeaser: "3 teasers"}
-	status := lipgloss.NewStyle().Faint(true).Render(fmt.Sprintf(
-		"picks: %s (2 3) · arrows/hjkl move · enter acts · q quits   %s", modes[content.mode], m.said))
-	backdrop := strings.Repeat("\n", max(m.height-2, 0))
-	v := tea.NewView(m.modal.ViewOver(lipgloss.NewStyle().Width(m.width).Render(backdrop)) + "\n" + status)
-	v.AltScreen = true
-	return v
+// styles are copies of the search's colours: its group heading's title
+// (without the underline), its rule, and its rows.
+func styles() browsepage.Styles {
+	g := grid.Styles{
+		Title: lipgloss.NewStyle().Bold(true).
+			Foreground(theme.LightDark(lipgloss.Color("#134E4A"), lipgloss.Color("#CCFBF1"))),
+		Rule: lipgloss.NewStyle().
+			Foreground(theme.LightDark(lipgloss.Color("#A3A3A3"), lipgloss.Color("#7A7A7A"))),
+		Entry: lipgloss.NewStyle().
+			Foreground(theme.LightDark(lipgloss.Color("#1F2937"), lipgloss.Color("#E5E7EB"))),
+	}
+	return browsepage.Styles{
+		Grid: g,
+		Rail: rail.Styles{Heading: g, Entry: g.Entry, Dots: dots.Styles{Current: g.Title, Other: g.Rule}},
+	}
 }
