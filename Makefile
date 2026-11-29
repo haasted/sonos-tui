@@ -1,4 +1,4 @@
-.PHONY: build fmt fmt-check vet tidy-check test test-verbose test-race test-live run run-logs run-logfile run-nocache db queue-events notify-capture discover-probe music-services browse-mock browse-page demo-client uitest worktrees tidy adr-html help
+.PHONY: build fmt fmt-check vet tidy-check test test-verbose test-race test-live run run-logs run-logfile run-nocache db queue-events notify-capture discover-probe music-services browse-mock browse-page demo-client uitest worktrees in-progress tidy adr-html help
 
 .DEFAULT_GOAL := help
 
@@ -98,6 +98,10 @@ tidy: ## Tidy go.mod/go.sum
 
 worktrees: ## Report the state of every worktree. Removes nothing.
 	./scripts/worktree_report.sh
+
+in-progress: ## List the beads that are in progress
+	@command -v bd >/dev/null || { echo "bd is not installed: https://github.com/gastownhall/beads"; exit 1; }
+	@bd list --status=in_progress
 
 adr-html: ## Render ADRs/*.md to standalone HTML pages with diagrams in ADRs/html/.
 	./scripts/render_adr_html.sh
