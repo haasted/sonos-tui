@@ -171,6 +171,30 @@ characters (measured 2026-11-15). So the cloud household that is this one is
 the one whose id, up to the dot, equals the speakers'. The part after the dot
 cannot be worked out locally: `getHouseholds` is still needed for the full id.
 
+## The household's services
+
+Measured on 2026-11-29.
+
+```
+GET /api/content/v1/households/{household}/integrations/registrations
+```
+
+**The household's linked services, with their account numbers.** The answer is a list, one entry for each linked account:
+
+- `service-id`: the service type the content API's paths take, such as `52231`.
+- `account-id`: the household's account on it, as the paths and `sn=` take it.
+- `name` (`Apple Music`, `DR LYD`, `myTuner Radio`, `Sonos Radio`) and `integration-id` (`com.apple.sonos-music`, `dk.dr.api.sonos`, `mobi.mytuner.sonos`, `radio.sonos.sali`).
+- `nickname`, `username` and `config-id`: `nickname` can hold the account owner's name, and is null for some services. `username` is a token name such as `X_#Svc52231-0-Token`, also null for some.
+- `service-description`: the service's own text.
+
+In the reader's household it held 5 entries: Apple Music twice (accounts 2 and 4, with different nicknames), myTuner Radio (5), DR LYD (3) and Sonos Radio (1). **One service can be linked more than once**, so the account number, not the service, names an entry. Search and browse answers so far have named account 2 for Apple Music.
+
+```
+GET /api/content/v1/households/{household}/integrations
+```
+
+**The catalogue of services the household could link**, not the linked ones: 93 entries, with no account numbers. Each has `service-id`, `name`, `authentication` (`OAUTH`, `ANONYMOUS`, `OAUTH_WEB_ONLY` and more), `search-capabilities` (null, or the categories the service can be searched by) and much more (brand assets, string resources: about 740 KB).
+
 ## Search
 
 Every search request needs only the session cookie and the household id. The service id is the one in the `SA_RINCON{id}_` desc of a DIDL:
