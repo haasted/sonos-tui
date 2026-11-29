@@ -483,9 +483,13 @@ func (f favouritesContent) headingParts() []headingPart {
 
 	// The name is padded after it to the widest name, so the name and the
 	// dots keep their columns as the type changes.
-	at := slices.Index(favouriteKinds, f.kind)
+	present := f.presentKinds()
 	name := padRight(favouriteKindNames[f.kind], favouriteKindNameWidth()) + " "
-	right := []headingPart{{text: favouritesKindStyle().Render(name) + dots.RenderEach(at, len(favouriteKinds), f.dotStyle)}}
+	marks := dots.RenderEach(slices.Index(present, f.kind), len(present), f.dotStyle(present))
+	if marks == "" { // one type only: nothing to step to, so no dots and no padding
+		name = favouriteKindNames[f.kind]
+	}
+	right := []headingPart{{text: favouritesKindStyle().Render(name) + marks}}
 	// The count goes first when the box is too narrow for all of it: the
 	// type is what ← and → change, so it stays in view longest. The dots
 	// go with it, never alone.
@@ -560,24 +564,34 @@ func favouriteKindNameWidth() int {
 	return width
 }
 
-// dotStyle is how the dot of type i is drawn: the type in view lit, a type
-// with no favourites dimmer than the rest. While a press against an end
-// lights that border, the end dot flashes in the same colour and cools with it.
-func (f favouritesContent) dotStyle(i int) lipgloss.Style {
-	end := map[bumpEdge]int{bumpLeft: 0, bumpRight: len(favouriteKinds) - 1}
-	if at, ok := end[f.edge]; ok && at == i {
-		if heat := f.heat(); heat >= bumpVisibleAt {
-			return lipgloss.NewStyle().Bold(true).Foreground(bumpColour(heat))
+// dotStyle draws the dot of each type in present: the type in view lit.
+// While a press against an end lights that border, the end dot flashes in
+// the same colour and cools with it.
+func (f favouritesContent) dotStyle(present []store.FavouriteKind) func(i int) lipgloss.Style {
+	end := map[bumpEdge]int{bumpLeft: 0, bumpRight: len(present) - 1}
+	return func(i int) lipgloss.Style {
+		if at, ok := end[f.edge]; ok && at == i {
+			if heat := f.heat(); heat >= bumpVisibleAt {
+				return lipgloss.NewStyle().Bold(true).Foreground(bumpColour(heat))
+			}
 		}
-	}
-	switch kind := favouriteKinds[i]; {
-	case kind == f.kind:
-		return favouritesKindStyle()
-	case !f.has(kind):
-		return lipgloss.NewStyle().Foreground(themedArrowRest())
-	default:
+		if present[i] == f.kind {
+			return favouritesKindStyle()
+		}
 		return lipgloss.NewStyle().Foreground(themedGoingColor())
 	}
+}
+
+// presentKinds are the types that have favourites, in the order ← and →
+// step through them. Only they get a dot.
+func (f favouritesContent) presentKinds() []store.FavouriteKind {
+	var out []store.FavouriteKind
+	for _, kind := range favouriteKinds {
+		if f.has(kind) {
+			out = append(out, kind)
+		}
+	}
+	return out
 }
 
 // favouritesKindStyle draws the media type in the border's rose taken nearly

@@ -84,7 +84,7 @@ func TestFavourites_TheHeadingNamesTheTypeAtTheRight(t *testing.T) {
 	heading := loadedFavourites(store.FavouritePlaylist).heading()
 
 	assert.Equal(t, "Favourites", heading[:len("Favourites")])
-	assert.True(t, strings.HasSuffix(heading, "Playlists ○ ○ ● ○"), "the type is not at the right edge: %q", heading)
+	assert.True(t, strings.HasSuffix(heading, "Playlists ○ ●"), "the type is not at the right edge: %q", heading)
 	assert.Equal(t, 60, lipgloss.Width(heading), "the heading does not reach the right edge")
 	assert.NotContains(t, heading, headingSeparator, "a short list was counted")
 }
@@ -141,32 +141,42 @@ func TestFavourites_TheDotsDoNotMoveAcrossTypes(t *testing.T) {
 	assert.Len(t, dotColumns, 1, "the dots moved between types")
 }
 
-// Case: the dots of a list with no albums or stations. Every type has a dot;
-// the one in view stands out, and a type with no favourites is dimmer than
-// one with favourites.
-func TestFavourites_AnEmptyTypesDotIsDimmer(t *testing.T) {
+// Case: a list with no albums or stations. Only tracks and playlists get a
+// dot, so every dot stands for something to step to.
+func TestFavourites_OnlyTypesWithFavouritesGetADot(t *testing.T) {
 	f := loadedFavourites(store.FavouritePlaylist)
+	style := f.dotStyle(f.presentKinds())
 
-	assert.Equal(t, themedGoingColor(), f.dotStyle(0).GetForeground(), "tracks has favourites and is not dim")
-	assert.Equal(t, themedArrowRest(), f.dotStyle(1).GetForeground(), "albums is empty and is not dimmer")
-	assert.Equal(t, favouritesKindStyle().GetForeground(), f.dotStyle(2).GetForeground(), "the type in view is not lit")
-	assert.Equal(t, themedArrowRest(), f.dotStyle(3).GetForeground(), "stations is empty and is not dimmer")
-	assert.Equal(t, 4, strings.Count(f.heading(), "○")+strings.Count(f.heading(), "●"))
+	assert.True(t, strings.HasSuffix(f.heading(), "Playlists ○ ●"), "%q", f.heading())
+	assert.Equal(t, themedGoingColor(), style(0).GetForeground(), "tracks is not drawn as a type to step to")
+	assert.Equal(t, favouritesKindStyle().GetForeground(), style(1).GetForeground(), "the type in view is not lit")
 }
 
-// Case: → on the last type with favourites. The end dot flashes in the
-// border's bump colour, as the right border does, and the first dot stays as
-// it was; once the bump has cooled, the end dot is dim again.
+// Case: favourites of one type only. There is nothing to step to, so the
+// heading ends with the type's name alone: no dots, no padding.
+func TestFavourites_OneTypeHasNoDots(t *testing.T) {
+	f := favouritesContent{listView: listView[store.Favourite]{rows: 20, width: 40}}.loaded(
+		favouritesLoadedMsg{favourites: stations(2), kind: store.FavouriteStation})
+
+	assert.True(t, strings.HasSuffix(f.heading(), " Stations"), "%q", f.heading())
+	assert.NotContains(t, f.heading(), "●")
+}
+
+// Case: → on the last type with favourites, whose dot is the last dot. It
+// flashes in the border's bump colour, as the right border does, and the
+// first dot stays as it was; once the bump has cooled, it is lit as before.
 func TestFavourites_APressAgainstAnEndFlashesTheEndDot(t *testing.T) {
 	model, _ := loadedFavourites(store.FavouritePlaylist).Update(keyMsgFor("right"))
 	f := model.(favouritesContent)
+	style := f.dotStyle(f.presentKinds())
+	lit := favouritesKindStyle().GetForeground()
 
-	assert.NotEqual(t, themedArrowRest(), f.dotStyle(3).GetForeground(), "the end dot stayed dim through the press")
+	assert.NotEqual(t, lit, style(1).GetForeground(), "the end dot did not flash")
 	assert.True(t, f.lights(panes.ModalRight), "the right border did not light with it")
-	assert.Equal(t, themedGoingColor(), f.dotStyle(0).GetForeground(), "the first dot changed though nothing pressed against it")
+	assert.Equal(t, themedGoingColor(), style(0).GetForeground(), "the first dot changed though nothing pressed against it")
 
 	f.bumpedAt = time.Now().Add(-2 * bumpDuration)
-	assert.Equal(t, themedArrowRest(), f.dotStyle(3).GetForeground(), "the end dot stayed lit after the bump cooled")
+	assert.Equal(t, lit, f.dotStyle(f.presentKinds())(1).GetForeground(), "the end dot stayed flashed after the bump cooled")
 }
 
 // Case: every type, in a box of one width. The heading fills the box on
@@ -188,20 +198,20 @@ func TestFavourites_TheHeadingKeepsOneWidthAcrossTypes(t *testing.T) {
 // Case: a box too narrow for the name, the count and the type. The count
 // goes first; the type, which ← and → change, stays.
 func TestFavourites_ANarrowBoxDropsTheCountFirst(t *testing.T) {
-	f := favouritesContent{listView: listView[store.Favourite]{rows: 20, width: 28}}.loaded(
-		favouritesLoadedMsg{favourites: stations(favouritesCountFloor + 1), kind: store.FavouriteStation})
+	f := favouritesContent{listView: listView[store.Favourite]{rows: 20, width: 26}}.loaded(
+		favouritesLoadedMsg{favourites: withATrack(stations(favouritesCountFloor + 1)), kind: store.FavouriteStation})
 
 	heading := f.heading()
 	assert.NotContains(t, heading, headingSeparator, "the count stayed in a narrow box")
-	assert.True(t, strings.HasSuffix(heading, "Stations  ○ ○ ○ ●"), "the type was dropped: %q", heading)
-	assert.Equal(t, 28, lipgloss.Width(heading))
+	assert.True(t, strings.HasSuffix(heading, "Stations  ○ ●"), "the type was dropped: %q", heading)
+	assert.Equal(t, 26, lipgloss.Width(heading))
 }
 
 // Case: a box too narrow for the type too. The dots go with the name, and
 // are never left without it.
 func TestFavourites_ATooNarrowBoxDropsTheDotsWithTheType(t *testing.T) {
-	f := favouritesContent{listView: listView[store.Favourite]{rows: 20, width: 24}}.loaded(
-		favouritesLoadedMsg{favourites: stations(1), kind: store.FavouriteStation})
+	f := favouritesContent{listView: listView[store.Favourite]{rows: 20, width: 20}}.loaded(
+		favouritesLoadedMsg{favourites: withATrack(stations(1)), kind: store.FavouriteStation})
 
 	assert.Equal(t, "Favourites", f.heading())
 }
@@ -416,4 +426,9 @@ func openTestStore(t *testing.T) *store.Store {
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
 	return db
+}
+
+// withATrack is favs and one track, so there are two types to step between.
+func withATrack(favs []store.Favourite) []store.Favourite {
+	return append(favs, store.Favourite{Kind: store.FavouriteTrack, Title: "A track"})
 }
