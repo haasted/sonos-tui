@@ -90,7 +90,8 @@ func TestSearchBrowse_BackRestoresTheResults(t *testing.T) {
 }
 
 // Case: esc on the artist's page, in the app. It goes back to the results,
-// and the search stays open; a second esc closes it.
+// and the search stays open; a second esc lets the results go and the
+// browse page come back; a third closes it.
 func TestSearchBrowse_EscGoesBackBeforeItCloses(t *testing.T) {
 	cloud := &fakeCloud{signedIn: true, results: artistResults(), artist: bowie()}
 	m := openUnderCursor(t, pressKey(searchFor(t, searchModel(t, cloud), "bowie"), "down"))
@@ -98,6 +99,10 @@ func TestSearchBrowse_EscGoesBackBeforeItCloses(t *testing.T) {
 	m = pressKey(m, "esc")
 	require.True(t, m.search.IsOpen(), "esc closed the search from inside the artist")
 	assert.Empty(t, searchOf(m).levels)
+
+	m = pressKey(m, "esc")
+	require.True(t, m.search.IsOpen(), "esc closed the search from the results")
+	assert.True(t, searchOf(m).showsPage(), "the results did not go")
 
 	m = pressKey(m, "esc")
 	assert.False(t, m.search.IsOpen())

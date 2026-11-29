@@ -156,6 +156,23 @@ var searchHelp = helpTable{
 			{"^u", "in the box: clear the query"},
 			{"esc", "clear the box or filter, go back, then close"},
 		}},
+		{"Browse page", []helpKey{
+			{"↓", "from the empty box: into the page"},
+		}},
+	},
+}
+
+// browsePageHelp is what "?" shows while the browse page under the search box
+// has the keys: moving through its grids and rails, and acting on an entry.
+var browsePageHelp = helpTable{
+	{
+		{"Browse page", []helpKey{
+			{"↑ ↓  k j", "move a row; ↑ from the top: back to the box"},
+			{"← →  h l", "move a column; in a rail, the next four"},
+			{"enter", "open, or play what only plays"},
+			{"⇧enter", "play"},
+			{"esc", "close"},
+		}},
 	},
 }
 

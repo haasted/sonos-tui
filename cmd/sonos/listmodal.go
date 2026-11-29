@@ -94,7 +94,11 @@ func (m appModel) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	*slot.modal = slot.modal.RetireHint()
 	if msg.String() == "?" && !m.listTyping() {
-		return m.openHelp(slot.help)
+		help := slot.help
+		if s, ok := slot.modal.Content.(searchContent); ok && s.inPage && s.showsPage() {
+			help = browsePageHelp // the page has the keys, not the results
+		}
+		return m.openHelp(help)
 	}
 
 	modal, cmd := slot.modal.Update(msg)

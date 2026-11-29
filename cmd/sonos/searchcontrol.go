@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/haasted/sonos-tui/internal/browse"
 	"github.com/haasted/sonos-tui/internal/sonos"
 	"github.com/haasted/sonos-tui/internal/sonoscloud"
 	"github.com/haasted/sonos-tui/internal/store"
@@ -55,6 +56,7 @@ type musicCloud interface {
 	OpenArtist(ctx context.Context, household string, service int, objectID string) (sonoscloud.Artist, error)
 	OpenAlbum(ctx context.Context, household string, service int, objectID string) (sonoscloud.Album, error)
 	RestOfAlbum(ctx context.Context, household string, service int, album sonoscloud.Album) (sonoscloud.Album, error)
+	BrowseRoot(ctx context.Context, household string, service int) (browse.Page, error)
 }
 
 var _ musicCloud = &sonoscloud.Client{}
@@ -92,8 +94,9 @@ func (m appModel) openSearch() (tea.Model, tea.Cmd) {
 	case m.cloud == nil:
 		content = content.failed(searchNoCloud)
 	case content.asked == "" || content.problem != "":
-		content.filtering, content.problem = true, ""
+		content.filtering, content.problem, content.inPage = true, "", false
 	}
+	content, page := m.withPage(content)
 	m.search.Content = content
 
 	m, sweeping := m.restartSweepChain()
@@ -101,7 +104,7 @@ func (m appModel) openSearch() (tea.Model, tea.Cmd) {
 	if m.classifier != nil {
 		warm = warmClassifier(m.ctx, m.classifier)
 	}
-	return m, tea.Batch(sweeping, hint, warm)
+	return m, tea.Batch(sweeping, hint, warm, page)
 }
 
 // applySearchAsk starts a search, and stops the one still running: only the
@@ -143,7 +146,8 @@ func (m appModel) applySearchAsk(msg searchAskMsg) (tea.Model, tea.Cmd) {
 // asked since.
 func (m appModel) applySearchDone(msg searchDoneMsg) (tea.Model, tea.Cmd) {
 	content, ok := m.search.Content.(searchContent)
-	if !ok || msg.gen != m.searchRun {
+	// A search whose box was cleared meanwhile is not shown over the browse page.
+	if !ok || msg.gen != m.searchRun || content.asked == "" {
 		return m, nil
 	}
 	if m.searchCancel != nil {

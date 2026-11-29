@@ -16,19 +16,21 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/haasted/sonos-tui/internal/browse"
 	"github.com/haasted/sonos-tui/internal/sonos"
 	"github.com/haasted/sonos-tui/internal/sonoscloud"
 	"github.com/haasted/sonos-tui/internal/store"
 	"github.com/haasted/sonos-tui/internal/ui/panes"
 )
 
-// Case: s on the player. The search opens with the box ready for a query.
+// Case: s on the player. The search opens with the box ready for a query,
+// and the browse page loading under it.
 func TestSearch_SOpensWithTheBoxReady(t *testing.T) {
 	m := pressKey(searchModel(t, &fakeCloud{signedIn: true}), "s")
 
 	require.True(t, m.search.IsOpen())
 	assert.True(t, searchOf(m).filtering, "the box did not get the keys")
-	assert.Contains(t, plain(searchOf(m).View().Content), searchAskText)
+	assert.Contains(t, plain(searchOf(m).View().Content), browseLoading)
 }
 
 // Case: q, ? and a space typed into the box. They are text, so the app
@@ -135,13 +137,12 @@ func TestSearch_NoCloudIsSaid(t *testing.T) {
 	assert.Contains(t, plain(searchOf(m).View().Content), searchNoCloud)
 }
 
-// Case: esc after a search, then s again. The last search is back, with the
-// list, not the box, taking the keys.
+// Case: the search closed with its results still there, then s again. The
+// last search is back, with the list, not the box, taking the keys.
 func TestSearch_ReopeningShowsTheLastSearch(t *testing.T) {
 	m := searchFor(t, searchModel(t, &fakeCloud{signedIn: true, results: sampleResults()}), "bowie")
 
-	m = pressKey(m, "esc")
-	require.False(t, m.search.IsOpen())
+	m.search = m.search.Close()
 	m = pressKey(m, "s")
 
 	s := searchOf(m)
@@ -468,6 +469,9 @@ type fakeCloud struct {
 	renewals   atomic.Int32 // how many renewals were asked for; the startup test reads it from another goroutine
 	signOutErr error
 	localIDs   []string // the speakers' household ids the cloud was asked about, in order
+	root       browse.Page
+	rootErr    error
+	roots      int // how many root pages were asked for
 }
 
 var _ musicCloud = &fakeCloud{}
@@ -521,6 +525,11 @@ func (f *fakeCloud) OpenAlbum(_ context.Context, _ string, _ int, objectID strin
 
 func (f *fakeCloud) RestOfAlbum(context.Context, string, int, sonoscloud.Album) (sonoscloud.Album, error) {
 	return f.whole, f.restErr
+}
+
+func (f *fakeCloud) BrowseRoot(context.Context, string, int) (browse.Page, error) {
+	f.roots++
+	return f.root, f.rootErr
 }
 
 // searchModel is the sized app with cloud as its Sonos cloud, and a speaker

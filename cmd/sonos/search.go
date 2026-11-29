@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/haasted/sonos-tui/internal/sonoscloud"
+	"github.com/haasted/sonos-tui/internal/ui/browsepage"
 	"github.com/haasted/sonos-tui/internal/ui/panes"
 	"github.com/haasted/sonos-tui/internal/ui/theme"
 )
@@ -72,6 +73,12 @@ type searchContent struct {
 	levelProblem string                           // why the level on top has nothing to show
 	levelAlbum   sonoscloud.Album                 // the album on top, as read so far
 	loadingMore  bool                             // the rest of the album on top is on its way
+
+	browser     browsepage.Page // the service's browse page, shown while there are no results
+	pageState   pageState       // how far the page has come
+	pageFor     string          // the speaker (USN) the page was read for
+	pageProblem string          // why the page could not be read
+	inPage      bool            // the page has the keys, not the box
 }
 
 var (
@@ -100,6 +107,8 @@ func (s searchContent) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		key := msg.String()
 		switch {
+		case s.inPage && s.showsPage():
+			return s.pageKey(msg)
 		case s.filtering && len(s.levels) == 0:
 			return s.boxKey(msg)
 		// tab and shift+tab type nothing, so they switch type with the filter
@@ -120,7 +129,7 @@ func (s searchContent) boxKey(msg tea.KeyMsg) (searchContent, tea.Cmd) {
 	key := msg.String()
 	switch key {
 	case "esc", "ctrl+u":
-		s.query = ""
+		s = s.cleared()
 	case "enter":
 		query := strings.TrimSpace(s.query)
 		if query == "" {
@@ -129,10 +138,17 @@ func (s searchContent) boxKey(msg tea.KeyMsg) (searchContent, tea.Cmd) {
 		s.filtering = false
 		return s, func() tea.Msg { return searchAskMsg{query: query} }
 	case "down":
+		if s.showsPage() && s.pageState == pageReady {
+			s.inPage, s.filtering = true, false
+			return s, nil
+		}
 		s.filtering = len(s.items) == 0
 	case "backspace":
 		if runes := []rune(s.query); len(runes) > 0 {
 			s.query = string(runes[:len(runes)-1])
+		}
+		if s.query == "" {
+			s = s.cleared()
 		}
 	case "space":
 		s.query += " "
@@ -167,9 +183,13 @@ func (s searchContent) listKey(msg tea.KeyMsg) (searchContent, tea.Cmd) {
 			s.filtering = true
 		}
 	case "esc":
-		if s.listView.ClaimsEsc() {
+		switch {
+		case s.listView.ClaimsEsc():
 			s.listView = s.closeFilter(levelFilter)
-		} else {
+		case len(s.levels) == 0:
+			s = s.cleared() // the results go and the browse page comes back
+			s.filtering = true
+		default:
 			s = s.back()
 		}
 	case "enter":
@@ -280,10 +300,14 @@ func (s searchContent) HoldsHint() bool { return s.note() != "" }
 
 func (s searchContent) resized(rows, width int) tea.Model {
 	s.rows, s.width = rows-searchBoxRows, width
+	s.browser = s.browser.SetSize(s.width, s.rows)
 	return s
 }
 
 func (s searchContent) View() tea.View {
+	if s.showsPage() {
+		return tea.NewView(s.boxLine() + "\n" + s.pageView())
+	}
 	first, second := s.columns(s.shownName, s.shownDetail)
 	list := s.render(s.typeRow(), s.note(), func(index int, r sonoscloud.Result, arrow string) string {
 		if isHeading(r) {

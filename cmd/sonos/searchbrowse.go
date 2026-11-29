@@ -120,7 +120,11 @@ func (s searchContent) open() (searchContent, tea.Cmd) {
 		s.listView = s.bump(bumpRight)
 		return s, nil
 	}
-	row := s.items[s.cursor]
+	return s.openRow(s.items[s.cursor])
+}
+
+// openRow steps into row, an artist or an album, and asks for what it holds.
+func (s searchContent) openRow(row sonoscloud.Result) (searchContent, tea.Cmd) {
 	gen := panes.NextGen()
 	s.levels = append(slices.Clone(s.levels), browseLevel[sonoscloud.Result]{name: row.Name, item: row, saved: s.listView, gen: gen})
 	s.items, s.all, s.filter, s.filtering = []sonoscloud.Result{backRow}, nil, "", false
@@ -283,9 +287,9 @@ func (s searchContent) ClaimsEsc() bool {
 	case len(s.levels) > 0:
 		return true
 	case s.filtering:
-		return s.query != ""
+		return s.query != "" || s.asked != ""
 	}
-	return s.listView.ClaimsEsc()
+	return s.listView.ClaimsEsc() || s.asked != ""
 }
 
 // onBackRow reports the cursor on the row that goes back.

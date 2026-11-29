@@ -13,6 +13,7 @@ import (
 
 	"github.com/haasted/sonos-tui/internal/sonos"
 	"github.com/haasted/sonos-tui/internal/store"
+	"github.com/haasted/sonos-tui/internal/ui/browsepage"
 	"github.com/haasted/sonos-tui/internal/ui/nowplaying"
 	"github.com/haasted/sonos-tui/internal/ui/panes"
 )
@@ -598,6 +599,14 @@ func (m appModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.applySearchAction(msg)
 	case searchMarkMsg:
 		return m.applySearchMark(msg)
+	case browsePageMsg:
+		return m.applyBrowsePage(msg)
+	case browsepage.OpenMsg:
+		return m.applyBrowseOpen(msg)
+	case browsepage.PlayMsg:
+		return m.applyBrowsePlay(msg)
+	case browsepage.ViewAllMsg:
+		return m, notify(panes.NoticeInfo, browseViewAllNotYet)
 	case searchOpenMsg:
 		return m.applySearchOpen(msg)
 	case artistOpenedMsg:

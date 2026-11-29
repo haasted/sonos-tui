@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/haasted/sonos-tui/internal/browse"
 	"github.com/haasted/sonos-tui/internal/ui/grid"
@@ -39,18 +41,22 @@ type (
 	ViewAllMsg struct{ Section browse.Section }
 )
 
-// Styles colour the page's grids and rails.
+// Styles colour the page's grids and rails, and the ↑ and ↓ that say there
+// is more above or below the box.
 type Styles struct {
-	Grid grid.Styles
-	Rail rail.Styles
+	Grid  grid.Styles
+	Rail  rail.Styles
+	Arrow lipgloss.Style
 }
 
 // Page is a browse page drawn in a box of a given size. Sections with no
 // entries are left out.
 type Page struct {
 	sections []section
-	focus    int // the section with the cursor
-	top      int // the first line in view
+	arrow    lipgloss.Style
+	focus    int  // the section with the cursor
+	blurred  bool // something else has the keys, so no cursor is drawn
+	top      int  // the first line in view
 	width    int
 	rows     int
 }
@@ -76,7 +82,7 @@ func Generic(s browse.Section) Layout {
 
 // New is page p, each section drawn as Generic says.
 func New(p browse.Page, s Styles) Page {
-	var out Page
+	out := Page{arrow: s.Arrow}
 	for _, src := range p.Sections {
 		if len(src.Entries) == 0 {
 			continue
@@ -104,6 +110,12 @@ func newSection(src browse.Section, layout Layout, s Styles) section {
 		sec.grid.Styles = s.Grid
 	}
 	return sec
+}
+
+// Focus says whether the page has the keys. Without them, no cursor shows.
+func (p Page) Focus(focused bool) Page {
+	p.blurred = !focused
+	return p
 }
 
 // SetSize gives the page the box it is drawn in.
@@ -147,6 +159,28 @@ func (p Page) Update(msg tea.KeyMsg) (Page, tea.Cmd) {
 	return p.scrolled(), nil
 }
 
+// Leaves reports whether msg would take the cursor out of the page: up from
+// the top of its first section. An empty page leaves on up too.
+func (p Page) Leaves(msg tea.KeyMsg) bool {
+	if s := msg.String(); s != "up" && s != "k" {
+		return false
+	}
+	return len(p.sections) == 0 || (p.focus == 0 && p.sections[0].leaves(msg))
+}
+
+// Selected is the entry under the cursor. "View all" is not an entry.
+func (p Page) Selected() (browse.Entry, bool) {
+	if len(p.sections) == 0 {
+		return browse.Entry{}, false
+	}
+	s := p.sections[p.focus]
+	e, at, ok := s.selected()
+	if !ok || at == s.viewAt {
+		return browse.Entry{}, false
+	}
+	return e, true
+}
+
 // act is the request for the entry under the cursor: all of the section
 // for "view all", its page when it has one, else to play it.
 func (p Page) act() tea.Cmd {
@@ -168,11 +202,30 @@ func (p Page) act() tea.Cmd {
 	return func() tea.Msg { return msg }
 }
 
-// View draws the lines of the page that are in view.
+// View draws the lines of the page that are in view. ↑ takes the last cell
+// of the first line when there is more above, and ↓ that of the last line
+// when there is more below: padding, a rule's end or a cut column, mostly.
 func (p Page) View() string {
 	lines, _ := p.layout()
 	end := min(p.top+p.rows, len(lines))
-	return strings.Join(lines[min(p.top, end):end], "\n")
+	shown := slices.Clone(lines[min(p.top, end):end])
+	if len(shown) == 0 {
+		return ""
+	}
+	if p.top > 0 {
+		shown[0] = p.withArrow(shown[0], "↑")
+	}
+	if end < len(lines) {
+		shown[len(shown)-1] = p.withArrow(shown[len(shown)-1], "↓")
+	}
+	return strings.Join(shown, "\n")
+}
+
+// withArrow puts arrow in the last cell of line, at the page's right edge.
+func (p Page) withArrow(line, arrow string) string {
+	edge := max(p.width-1, 0)
+	line = ansi.Truncate(line, edge, "")
+	return line + strings.Repeat(" ", max(edge-lipgloss.Width(line), 0)) + p.arrow.Render(arrow)
 }
 
 // layout draws every section and says which line the cursor is on.
@@ -184,7 +237,7 @@ func (p Page) layout() (lines []string, cursor int) {
 		if i == p.focus {
 			cursor = len(lines) + s.cursorLine()
 		}
-		lines = append(lines, strings.Split(s.view(i == p.focus), "\n")...)
+		lines = append(lines, strings.Split(s.view(i == p.focus && !p.blurred), "\n")...)
 	}
 	return lines, cursor
 }

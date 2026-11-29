@@ -80,6 +80,48 @@ func TestPage_AnEmptySectionIsLeftOut(t *testing.T) {
 	assert.Equal(t, browsepage.OpenMsg{Entry: src.Sections[1].Entries[0]}, enter(p))
 }
 
+// Case: up from the first section's top leaves the page; up from lower down,
+// and every other key, does not.
+func TestPage_LeavesUpFromTheTop(t *testing.T) {
+	up := tea.KeyPressMsg{Code: tea.KeyUp}
+
+	assert.True(t, page(t).Leaves(up))
+	assert.False(t, press(page(t), "down").Leaves(up))
+	assert.False(t, page(t).Leaves(tea.KeyPressMsg{Code: tea.KeyDown}))
+}
+
+// Case: the entry under the cursor, and "view all", which is not an entry.
+func TestPage_Selected(t *testing.T) {
+	e, ok := page(t).Selected()
+	assert.True(t, ok)
+	assert.Equal(t, "Artists", e.Title)
+
+	_, ok = press(page(t), "down", "down", "right", "right", "down", "down").Selected()
+	assert.False(t, ok, "view all is not an entry")
+}
+
+// Case: the page without the keys. It draws no cursor and no dots.
+func TestPage_WithoutFocusNoCursorShows(t *testing.T) {
+	assert.Contains(t, page(t).View(), "▶")
+	assert.NotContains(t, page(t).Focus(false).View(), "▶")
+}
+
+// Case: a box shorter than the page, at its top, then scrolled down. ↓
+// shows while more is below, ↑ once more is above; a page that fits shows
+// neither.
+func TestPage_ArrowsSayThereIsMore(t *testing.T) {
+	p := page(t).SetSize(60, 6)
+	lines := strings.Split(p.View(), "\n")
+	assert.NotContains(t, lines[0], "↑")
+	assert.True(t, strings.HasSuffix(lines[len(lines)-1], "↓"))
+
+	p = press(p, "down", "down", "down", "down", "down", "down", "down")
+	assert.True(t, strings.HasSuffix(strings.Split(p.View(), "\n")[0], "↑"))
+
+	assert.NotContains(t, page(t).View(), "↓")
+	assert.NotContains(t, page(t).View(), "↑")
+}
+
 // madeUp is a page with a library stack of two rows, a rail of ten
 // playlists with a link to all, and a rail of stations.
 func madeUp() browse.Page {
