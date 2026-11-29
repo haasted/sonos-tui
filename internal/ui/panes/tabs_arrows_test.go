@@ -53,7 +53,8 @@ func TestTabs_OverflowRowDrawsDimRightArrowAtTheEnd(t *testing.T) {
 	assert.NotEqual(t, usable, resting, "the › with nothing behind it reads like one that can go")
 }
 
-// Case: a row that fits. It has no arrows and starts at the left edge.
+// Case: a row that fits. It has no arrows, starts at the left edge and is
+// not padded out to the full width.
 func TestTabs_RowThatFitsHasNoArrows(t *testing.T) {
 	tabs := panes.NewTabs([]panes.Tab{
 		{Title: "Stue", Content: panes.StaticContent("a")},
@@ -63,7 +64,48 @@ func TestTabs_RowThatFitsHasNoArrows(t *testing.T) {
 
 	for active := range tabs.Items {
 		tabs.Active = active
-		assert.Equal(t, " ⣀ Stue  ⣀ Køkken", strings.TrimRight(plainRow(tabs), " "))
+		assert.Equal(t, " ⣀ Stue  ⣀ Køkken ", plainRow(tabs))
+	}
+}
+
+// Case: stepping through more rooms than fit. The › must stay in one
+// column, at the right edge of the row, while the tabs in view change.
+func TestTabs_OverflowRowKeepsRightArrowAtTheEdge(t *testing.T) {
+	tabs := overflowingTabs()
+
+	for active := range tabs.Items {
+		tabs.Active = active
+		row := plainRow(tabs)
+		at := strings.Index(row, "›")
+		require.GreaterOrEqual(t, at, 0, "no › on row %q", row)
+		assert.Equal(t, tabs.Width-2, ansi.StringWidth(row[:at]),
+			"› is not at the right edge when room %d is active: %q", active, row)
+	}
+}
+
+// Case: an overflowing row with notes. Each note must start under the
+// title of its own tab, for every room in view. Each note is its tab's
+// title, so that no note is wider than its tab.
+func TestTabs_OverflowRowKeepsNotesUnderTheirTabs(t *testing.T) {
+	tabs := overflowingTabs()
+	for i := range tabs.Items {
+		tabs.Items[i].Notes = []string{tabs.Items[i].Title}
+	}
+
+	for active := range tabs.Items {
+		tabs.Active = active
+		lines := strings.Split(ansi.Strip(tabs.View()), "\n")
+		notes, row := lines[0], lines[1]
+		for _, item := range tabs.Items {
+			title := strings.Index(row, " "+item.Title+" ")
+			if title < 0 {
+				continue
+			}
+			note := strings.Index(notes, item.Title)
+			require.GreaterOrEqual(t, note, 0, "no note for %s on %q", item.Title, notes)
+			assert.Equal(t, ansi.StringWidth(row[:title+1]), ansi.StringWidth(notes[:note]),
+				"note of %s is not under its tab when room %d is active", item.Title, active)
+		}
 	}
 }
 
