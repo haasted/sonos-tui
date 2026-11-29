@@ -107,7 +107,7 @@ var queueHelp = helpTable{
 }
 
 // favouritesHelp is what "?" shows over the favourites. The list moves with
-// the queue's keys, and ← → switch between the kinds of favourite.
+// the queue's keys, and tab and shift+tab switch between the kinds of favourite.
 var favouritesHelp = helpTable{
 	{
 		{"Favourites", []helpKey{
@@ -117,7 +117,9 @@ var favouritesHelp = helpTable{
 			{"^u  ^d", "half a page"},
 			{"home  g", "to the top"},
 			{"end  G", "to the end"},
-			{"←  →", "tracks, albums, playlists, stations"},
+			{"tab", "next type: tracks, albums, playlists, stations"},
+			{"⇧tab", "previous type"},
+			{"←  →", "no use yet"},
 			{"enter", "play, replacing the queue"},
 			{"⇧enter", "play shuffled, replacing the queue"},
 			{"n", "play next"},

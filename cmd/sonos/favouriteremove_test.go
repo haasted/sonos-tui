@@ -57,14 +57,14 @@ func TestFavouriteRemove_AnEarlierTickIsIgnored(t *testing.T) {
 	assert.Len(t, f.items, 2, "the earlier tick ended the fade")
 }
 
-// Case: → pressed while a row fades. The fade ends at once, so the row is not
+// Case: tab pressed while a row fades. The fade ends at once, so the row is not
 // found still fading on the way back.
 func TestFavouriteRemove_SwitchingTypeEndsTheFade(t *testing.T) {
 	f := loadedFavourites(store.FavouritePlaylist)
 	model, _ := f.Update(keyMsgFor("x"))
 
-	model, _ = model.(favouritesContent).Update(keyMsgFor("left"))
-	model, _ = model.(favouritesContent).Update(keyMsgFor("right"))
+	model, _ = model.(favouritesContent).Update(keyMsgFor("shift+tab"))
+	model, _ = model.(favouritesContent).Update(keyMsgFor("tab"))
 
 	assert.Equal(t, []string{"Metallica"}, favouriteTitles(model.(favouritesContent)))
 }
@@ -82,7 +82,7 @@ func TestFavouriteRemove_OnTheLastRowTheCursorMovesUp(t *testing.T) {
 }
 
 // Case: the only favourite of a media type removed. The next type with
-// favourites is shown, and remembered as ← and → would.
+// favourites is shown, and remembered as tab and shift+tab would.
 func TestFavouriteRemove_TheLastOfATypeMovesToTheNext(t *testing.T) {
 	f, msgs := removeUnderCursor(t, loadedFavourites(store.FavouriteTrack), "x")
 

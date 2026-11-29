@@ -60,11 +60,11 @@ func TestFavouriteRestore_TheLastRemovedComesBackFirst(t *testing.T) {
 	assert.Equal(t, 0, f.cursor)
 }
 
-// Case: a playlist removed, then → to another type. X goes back to the
+// Case: a playlist removed, then shift+tab to another type. X goes back to the
 // playlists with the playlist in its place, and the type is remembered.
 func TestFavouriteRestore_GoesBackToTheTypeItWasRemovedFrom(t *testing.T) {
 	f, _ := removeUnderCursor(t, restoreFavourites(store.FavouritePlaylist), "x")
-	f = pressOn(f, "left")
+	f = pressOn(f, "shift+tab")
 	require.Equal(t, store.FavouriteTrack, f.kind)
 
 	f, msgs := restoreLast(t, f)

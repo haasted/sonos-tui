@@ -34,27 +34,27 @@ func TestFavourites_AnEmptyRememberedTypeFallsBackToTheFirst(t *testing.T) {
 	assert.Equal(t, store.FavouriteTrack, f.kind)
 }
 
-// Case: → and ← walking the types. Albums has no favourites here and must
-// be skipped; each switch must ask for the new type to be remembered.
-func TestFavourites_ArrowsSkipEmptyTypes(t *testing.T) {
+// Case: tab and shift+tab walking the types. Albums has no favourites here
+// and must be skipped; each switch must ask for the new type to be remembered.
+func TestFavourites_TabSkipsEmptyTypes(t *testing.T) {
 	f := loadedFavourites(store.FavouriteTrack)
 
-	model, cmd := f.Update(keyMsgFor("right"))
+	model, cmd := f.Update(keyMsgFor("tab"))
 	f = model.(favouritesContent)
 	assert.Equal(t, store.FavouritePlaylist, f.kind, "the empty album type was not skipped")
 	require.NotNil(t, cmd)
 	assert.Equal(t, favouriteKindChosenMsg{kind: store.FavouritePlaylist}, cmd())
 
-	model, _ = f.Update(keyMsgFor("left"))
+	model, _ = f.Update(keyMsgFor("shift+tab"))
 	assert.Equal(t, store.FavouriteTrack, model.(favouritesContent).kind)
 }
 
-// Case: → on the last type. There is nowhere to go, so the edge lights, as
+// Case: tab on the last type. There is nowhere to go, so the edge lights, as
 // at the end of a list, and nothing is remembered.
 func TestFavourites_TheLastTypeBumpsTheEdge(t *testing.T) {
 	f := loadedFavourites(store.FavouritePlaylist)
 
-	model, cmd := f.Update(keyMsgFor("right"))
+	model, cmd := f.Update(keyMsgFor("tab"))
 
 	assert.Equal(t, store.FavouritePlaylist, model.(favouritesContent).kind)
 	assert.True(t, model.(favouritesContent).bumping())
@@ -64,6 +64,54 @@ func TestFavourites_TheLastTypeBumpsTheEdge(t *testing.T) {
 	require.NotNil(t, light)
 	assert.NotNil(t, light(panes.ModalRight, 0).Color, "the right side must answer a press against it")
 	assert.Nil(t, light(panes.ModalTop, 0).Color, "the top lit for a sideways press")
+}
+
+// Case: shift+tab on the first type. The left edge lights and the first dot
+// flashes with it, as tab does at the other end.
+func TestFavourites_TheFirstTypeBumpsTheLeftEdge(t *testing.T) {
+	model, cmd := loadedFavourites(store.FavouriteTrack).Update(keyMsgFor("shift+tab"))
+	f := model.(favouritesContent)
+
+	assert.Equal(t, store.FavouriteTrack, f.kind)
+	assert.Nil(t, cmd)
+	assert.True(t, f.lights(panes.ModalLeft), "the left border did not light")
+	assert.NotEqual(t, favouritesKindStyle().GetForeground(), f.dotStyle(f.presentKinds())(0).GetForeground(),
+		"the first dot did not flash")
+}
+
+// Case: ← and →, which have no use yet. They must not change type; each
+// lights its side of the box, but no dot flashes, since the type cannot
+// change by these keys.
+func TestFavourites_ArrowsLightTheEdgeWithoutADot(t *testing.T) {
+	for key, edge := range map[string]panes.ModalEdge{"left": panes.ModalLeft, "right": panes.ModalRight} {
+		for _, kind := range []store.FavouriteKind{store.FavouriteTrack, store.FavouritePlaylist} {
+			model, cmd := loadedFavourites(kind).Update(keyMsgFor(key))
+			f := model.(favouritesContent)
+			present := f.presentKinds()
+			style := f.dotStyle(present)
+
+			assert.Equal(t, kind, f.kind, "%s changed type", key)
+			assert.Nil(t, cmd, key)
+			assert.True(t, f.lights(edge), "%s did not light its side", key)
+			for i, k := range present {
+				want := themedGoingColor()
+				if k == kind {
+					want = favouritesKindStyle().GetForeground()
+				}
+				assert.Equal(t, want, style(i).GetForeground(), "%s on %s flashed dot %d", key, kind, i)
+			}
+		}
+	}
+}
+
+// Case: → after tab has flashed the end dot. The bump now comes from →, so
+// the dot stops flashing while the border stays lit.
+func TestFavourites_AnArrowAfterTabStopsTheDotFlash(t *testing.T) {
+	f := pressOn(loadedFavourites(store.FavouritePlaylist), "tab", "right")
+
+	assert.True(t, f.lights(panes.ModalRight))
+	assert.Equal(t, favouritesKindStyle().GetForeground(), f.dotStyle(f.presentKinds())(1).GetForeground(),
+		"the end dot flashed for →")
 }
 
 // Case: a notice arriving while the favourites are open, such as the one n
@@ -121,7 +169,7 @@ func TestFavourites_TheDotsFillTheTypeInView(t *testing.T) {
 	}
 }
 
-// Case: ← and → stepping through every type. The name and the dots must keep
+// Case: tab stepping through every type. The name and the dots must keep
 // their columns, so nothing in the heading moves as the type changes.
 func TestFavourites_TheDotsDoNotMoveAcrossTypes(t *testing.T) {
 	f := everyKindFavourites(store.FavouriteTrack)
@@ -133,10 +181,10 @@ func TestFavourites_TheDotsDoNotMoveAcrossTypes(t *testing.T) {
 		names[lipgloss.Width(heading[:name])] = true
 		dotColumns[lipgloss.Width(heading[:dot])] = true
 
-		model, _ := f.Update(keyMsgFor("right"))
+		model, _ := f.Update(keyMsgFor("tab"))
 		f = model.(favouritesContent)
 	}
-	assert.Equal(t, store.FavouriteStation, f.kind, "→ did not step through every type")
+	assert.Equal(t, store.FavouriteStation, f.kind, "tab did not step through every type")
 	assert.Len(t, names, 1, "the type's name moved between types")
 	assert.Len(t, dotColumns, 1, "the dots moved between types")
 }
@@ -162,11 +210,11 @@ func TestFavourites_OneTypeHasNoDots(t *testing.T) {
 	assert.NotContains(t, f.heading(), "●")
 }
 
-// Case: → on the last type with favourites, whose dot is the last dot. It
+// Case: tab on the last type with favourites, whose dot is the last dot. It
 // flashes in the border's bump colour, as the right border does, and the
 // first dot stays as it was; once the bump has cooled, it is lit as before.
 func TestFavourites_APressAgainstAnEndFlashesTheEndDot(t *testing.T) {
-	model, _ := loadedFavourites(store.FavouritePlaylist).Update(keyMsgFor("right"))
+	model, _ := loadedFavourites(store.FavouritePlaylist).Update(keyMsgFor("tab"))
 	f := model.(favouritesContent)
 	style := f.dotStyle(f.presentKinds())
 	lit := favouritesKindStyle().GetForeground()
@@ -180,7 +228,7 @@ func TestFavourites_APressAgainstAnEndFlashesTheEndDot(t *testing.T) {
 }
 
 // Case: every type, in a box of one width. The heading fills the box on
-// every one, so the type's right edge never moves as ← and → switch.
+// every one, so the type's right edge never moves as tab switches.
 func TestFavourites_TheHeadingKeepsOneWidthAcrossTypes(t *testing.T) {
 	all := []store.Favourite{
 		{Kind: store.FavouriteTrack, Title: "a"}, {Kind: store.FavouriteAlbum, Title: "b"},
@@ -196,7 +244,7 @@ func TestFavourites_TheHeadingKeepsOneWidthAcrossTypes(t *testing.T) {
 }
 
 // Case: a box too narrow for the name, the count and the type. The count
-// goes first; the type, which ← and → change, stays.
+// goes first; the type, which tab changes, stays.
 func TestFavourites_ANarrowBoxDropsTheCountFirst(t *testing.T) {
 	f := favouritesContent{listView: listView[store.Favourite]{rows: 20, width: 26}}.loaded(
 		favouritesLoadedMsg{favourites: withATrack(stations(favouritesCountFloor + 1)), kind: store.FavouriteStation})
@@ -394,7 +442,7 @@ func loadedFavourites(kind store.FavouriteKind) favouritesContent {
 }
 
 // sampleFavourites has a track and two playlists, and no album or station,
-// so ← and → have an empty type to skip.
+// so tab and shift+tab have an empty type to skip.
 func sampleFavourites() []store.Favourite {
 	at := time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
 	return []store.Favourite{
