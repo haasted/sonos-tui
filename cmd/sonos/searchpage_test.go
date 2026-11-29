@@ -41,7 +41,7 @@ func TestSearchPage_IsKeptButAFailureIsAskedAgain(t *testing.T) {
 
 	content := searchOf(m)
 	m = deliver(m, browsePageMsg{speaker: content.pageFor, err: errors.New("down")})
-	assert.Contains(t, plain(searchOf(m).View().Content), browseFailedPrefix)
+	assert.Contains(t, plain(searchOf(m).View().Content), "Apple Music could not be loaded")
 	m.search = m.search.Close()
 	m = pressKey(m, "s")
 	assert.Equal(t, pageLoading, searchOf(m).pageState)

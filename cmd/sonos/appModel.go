@@ -111,6 +111,10 @@ type appModel struct {
 	searchCancel context.CancelFunc // stops the search still running; nil when none is
 	cloudAsked   bool               // the startup household lookup has started
 
+	servicesAsked  []string // the speakers (USN) whose household was asked for its music services
+	servicesAsking bool     // a read of the music services is on its way
+	servicesKnown  bool     // the music services have been read
+
 	signInThen signInFollow // what shows once the sign-in has worked
 }
 
@@ -244,7 +248,7 @@ func (m appModel) Init() tea.Cmd {
 		cmds = append(cmds, lookForClassifier(m.ctx, m.findClassifier))
 	}
 	if m.cloud != nil {
-		cmds = append(cmds, renewSession(m.ctx, m.cloud))
+		cmds = append(cmds, renewSession(m.ctx, m.cloud), loadStoredServices(m.ctx, m.db))
 	}
 	return tea.Batch(cmds...)
 }
@@ -549,9 +553,12 @@ func (m appModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if ask != nil {
 			cmds = append(cmds, ask)
 		}
-		var lookUp tea.Cmd
+		var lookUp, services tea.Cmd
 		if m, lookUp = m.lookUpHousehold(msg.speaker.device); lookUp != nil {
 			cmds = append(cmds, lookUp)
+		}
+		if m, services = m.askServices(msg.speaker.device); services != nil {
+			cmds = append(cmds, services)
 		}
 		if msg.degraded != "" {
 			cmds = append(cmds, notify(panes.NoticeWarn, msg.degraded))
@@ -599,6 +606,10 @@ func (m appModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.applySearchAction(msg)
 	case searchMarkMsg:
 		return m.applySearchMark(msg)
+	case servicesReadMsg:
+		return m.applyServicesRead(msg)
+	case searchServiceChosenMsg:
+		return m.applySearchServiceChosen(msg)
 	case browsePageMsg:
 		return m.applyBrowsePage(msg)
 	case browsepage.OpenMsg:
@@ -728,7 +739,8 @@ func (m appModel) applyVerified(msg speakerVerifiedMsg) (tea.Model, tea.Cmd) {
 		// its turn to say how its household is grouped.
 		m, ask := m.readUncovered()
 		m, lookUp := m.lookUpHousehold(msg.speaker)
-		return m, tea.Batch(cmd, degraded, ask, lookUp,
+		m, services := m.askServices(msg.speaker)
+		return m, tea.Batch(cmd, degraded, ask, lookUp, services,
 			refreshQueue(m.ctx, msg.speaker), waitForEvent(msg.speaker))
 	}
 	return m, nil

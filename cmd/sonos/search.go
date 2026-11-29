@@ -29,7 +29,6 @@ var searchTypeNames = map[sonoscloud.ResultType]string{
 }
 
 const (
-	searchTitle      = "Search Apple Music"
 	searchTypeGap    = "   "
 	searchBoxRows    = 1 // the search box, above the list's own heading
 	searchAskText    = "Type what to look for, then press enter."
@@ -79,6 +78,9 @@ type searchContent struct {
 	pageFor     string          // the speaker (USN) the page was read for
 	pageProblem string          // why the page could not be read
 	inPage      bool            // the page has the keys, not the box
+
+	services []sonoscloud.Registration // the household's linked services, one account each; none before they are read
+	service  int                       // the service the search uses; 0 before the services are read
 }
 
 var (
@@ -130,15 +132,25 @@ func (s searchContent) boxKey(msg tea.KeyMsg) (searchContent, tea.Cmd) {
 	switch key {
 	case "esc", "ctrl+u":
 		s = s.cleared()
+	case "tab":
+		return s.switchService(1)
+	case "shift+tab":
+		return s.switchService(-1)
 	case "enter":
 		query := strings.TrimSpace(s.query)
 		if query == "" {
 			return s, nil
 		}
+		switch {
+		case s.service == 0:
+			return s, notify(panes.NoticeInfo, searchNoServiceYet)
+		case !s.supported():
+			return s, notify(panes.NoticeInfo, fmt.Sprintf(searchNotSupportedFmt, s.serviceName()))
+		}
 		s.filtering = false
 		return s, func() tea.Msg { return searchAskMsg{query: query} }
 	case "down":
-		if s.showsPage() && s.pageState == pageReady {
+		if s.showsPage() && s.supported() && s.pageState == pageReady {
 			s.inPage, s.filtering = true, false
 			return s, nil
 		}
@@ -382,7 +394,7 @@ func (s searchContent) boxLine() string {
 	if len(s.levels) > 0 {
 		return s.levelLine()
 	}
-	parts := []headingPart{{text: searchTitle, style: searchHeadingStyle()}}
+	parts := []headingPart{{text: s.title(), style: searchHeadingStyle()}}
 	switch {
 	case s.filtering:
 		parts = append(parts,
@@ -392,11 +404,21 @@ func (s searchContent) boxLine() string {
 	case s.query != "":
 		parts = append(parts, headingPart{text: headingSeparator + s.query, style: searchHeadingStyle(), shrink: true})
 	}
+	// The services' dots sit at the right end, so they stay put as the
+	// query grows and the service's name changes.
+	marks := s.serviceDots()
+	width := s.width
+	if marks != "" {
+		width -= lipgloss.Width(marks) + 1
+	}
 	var b strings.Builder
-	for _, part := range fitHeading(parts, s.width) {
+	for _, part := range fitHeading(parts, width) {
 		b.WriteString(part.style.Render(part.text))
 	}
-	return b.String()
+	if marks == "" {
+		return b.String()
+	}
+	return b.String() + strings.Repeat(" ", max(s.width-lipgloss.Width(b.String())-lipgloss.Width(marks), 1)) + marks
 }
 
 // levelLine is the line above the list inside an artist: its name, and the

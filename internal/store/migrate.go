@@ -18,7 +18,9 @@ var migrations = []string{
 	//     speaker is given. service, account and item_id are read from the
 	//     URI, and say when two marks are the same thing;
 	//   - settings: single remembered values, such as the reader's choices.
-	//     Not cache: clearing the cache never reaches this table.
+	//     Not cache: clearing the cache never reaches this table;
+	//   - music services: the household's linked services, one account each,
+	//     as last read from the Sonos cloud, in its order.
 	`
 CREATE TABLE speaker_cache (
     usn          TEXT PRIMARY KEY,
@@ -55,6 +57,14 @@ CREATE TABLE favourite (
 CREATE TABLE setting (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE music_service (
+    service        INTEGER PRIMARY KEY,
+    account        INTEGER NOT NULL,
+    name           TEXT    NOT NULL,
+    integration_id TEXT    NOT NULL,
+    position       INTEGER NOT NULL
 ) STRICT;
 `,
 }

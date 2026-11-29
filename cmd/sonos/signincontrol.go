@@ -76,10 +76,20 @@ func (m appModel) applySignInDone(msg signInDoneMsg) (tea.Model, tea.Cmd) {
 		return m.signInFailedWith(signInProblem(msg.err))
 	}
 	m.signIn = m.signIn.Close()
-	if m.signInThen == followSettings {
-		return m.settingsSignedIn()
+	// Signed out at startup, the household and its services were not read.
+	var lookUp, services tea.Cmd
+	if speaker, ok := m.activeSpeaker(); ok {
+		m, lookUp = m.lookUpHousehold(speaker.device)
+		m, services = m.askServices(speaker.device)
 	}
-	return m.afterSignIn()
+	var model tea.Model
+	var cmd tea.Cmd
+	if m.signInThen == followSettings {
+		model, cmd = m.settingsSignedIn()
+	} else {
+		model, cmd = m.afterSignIn()
+	}
+	return model, tea.Batch(cmd, lookUp, services)
 }
 
 // signInFailedWith puts the cursor back in the password field and says why.

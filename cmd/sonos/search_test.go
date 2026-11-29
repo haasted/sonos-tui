@@ -30,7 +30,7 @@ func TestSearch_SOpensWithTheBoxReady(t *testing.T) {
 
 	require.True(t, m.search.IsOpen())
 	assert.True(t, searchOf(m).filtering, "the box did not get the keys")
-	assert.Contains(t, plain(searchOf(m).View().Content), browseLoading)
+	assert.Contains(t, plain(searchOf(m).View().Content), fmt.Sprintf(browseLoadingFmt, "Apple Music"))
 }
 
 // Case: q, ? and a space typed into the box. They are text, so the app
@@ -472,6 +472,8 @@ type fakeCloud struct {
 	root       browse.Page
 	rootErr    error
 	roots      int // how many root pages were asked for
+
+	registrations []sonoscloud.Registration
 }
 
 var _ musicCloud = &fakeCloud{}
@@ -527,6 +529,10 @@ func (f *fakeCloud) RestOfAlbum(context.Context, string, int, sonoscloud.Album) 
 	return f.whole, f.restErr
 }
 
+func (f *fakeCloud) Registrations(context.Context, string) ([]sonoscloud.Registration, error) {
+	return f.registrations, nil
+}
+
 func (f *fakeCloud) BrowseRoot(context.Context, string, int) (browse.Page, error) {
 	f.roots++
 	return f.root, f.rootErr
@@ -538,6 +544,10 @@ func searchModel(t *testing.T, cloud *fakeCloud) appModel {
 	t.Helper()
 	m := sizedModel(t)
 	m.cloud = cloud
+	content := searchOf(m)
+	content.services = []sonoscloud.Registration{{Service: sonoscloud.AppleMusic, Account: 2, Name: "Apple Music"}}
+	content.service = sonoscloud.AppleMusic
+	m.search.Content = content
 	return withHousehold(t, m, m.tabs.Active, "Sonos_HOUSEHOLD")
 }
 

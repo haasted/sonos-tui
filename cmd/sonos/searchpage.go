@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -20,8 +21,8 @@ import (
 )
 
 const (
-	browseLoading       = "Loading Apple Music…"
-	browseFailedPrefix  = "Apple Music could not be loaded: "
+	browseLoadingFmt    = "Loading %s…"
+	browseFailedFmt     = "%s could not be loaded: %s"
 	browseOpenNotYet    = "opening this is not implemented yet"
 	browsePlayNotYet    = "playing this is not implemented yet"
 	browseViewAllNotYet = "view all is not implemented yet"
@@ -81,11 +82,17 @@ func (s searchContent) pageKey(msg tea.KeyMsg) (searchContent, tea.Cmd) {
 // pageView is what the space under the box shows while the browse page has
 // it: the page, or why it is not there yet.
 func (s searchContent) pageView() string {
+	switch {
+	case s.service == 0:
+		return listNoteStyle().Render(servicesLoading)
+	case !s.supported():
+		return listNoteStyle().Render(s.notSupported())
+	}
 	switch s.pageState {
 	case pageLoading:
-		return listNoteStyle().Render(browseLoading)
+		return listNoteStyle().Render(fmt.Sprintf(browseLoadingFmt, s.serviceName()))
 	case pageFailed:
-		return listNoteStyle().Render(browseFailedPrefix + s.pageProblem)
+		return listNoteStyle().Render(fmt.Sprintf(browseFailedFmt, s.serviceName(), s.pageProblem))
 	case pageReady:
 		return s.browser.Focus(s.inPage).View()
 	}

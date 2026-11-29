@@ -57,6 +57,7 @@ type musicCloud interface {
 	OpenAlbum(ctx context.Context, household string, service int, objectID string) (sonoscloud.Album, error)
 	RestOfAlbum(ctx context.Context, household string, service int, album sonoscloud.Album) (sonoscloud.Album, error)
 	BrowseRoot(ctx context.Context, household string, service int) (browse.Page, error)
+	Registrations(ctx context.Context, household string) ([]sonoscloud.Registration, error)
 }
 
 var _ musicCloud = &sonoscloud.Client{}

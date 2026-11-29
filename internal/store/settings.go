@@ -16,6 +16,7 @@ const (
 	SettingSelectedSpeaker SettingKey = "speaker.selected" // RINCON id of the tab selected at exit
 	SettingFavouritesKind  SettingKey = "favourites.kind"  // the media type the favourites modal showed last
 	SettingCloudSession    SettingKey = "cloud.session"    // the Sonos cloud session as JSON; a secret, never logged
+	SettingSearchService   SettingKey = "search.service"   // the music service the search used last, as its service type
 )
 
 // Settings is the handle on the setting table: single remembered values,

@@ -154,6 +154,7 @@ type fakeBrowse struct {
 	srv            *httptest.Server
 	album, artist  []byte
 	root           []byte // a service's root page
+	registrations  []byte // the household's linked accounts
 	containerPages int    // how many container pages have entries, each with a nextUri but the last
 	gone           bool   // answer every request 410
 	longAlbum      int    // the tracks a made-up long album holds; 0 serves the Blackstar fixture
@@ -311,6 +312,8 @@ func newFakeBrowse(t *testing.T) *fakeBrowse {
 			w.Write(f.album)
 		case strings.Contains(r.URL.EscapedPath(), "/artists/"):
 			w.Write(f.artist)
+		case strings.HasSuffix(r.URL.EscapedPath(), "/integrations/registrations"):
+			w.Write(f.registrations)
 		case strings.HasSuffix(r.URL.EscapedPath(), "/containers/root/browse"):
 			w.Write(f.root)
 		case strings.Contains(r.URL.EscapedPath(), "/containers/"):
