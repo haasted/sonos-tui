@@ -18,7 +18,7 @@ func TestFavouritesFilter_TypingNarrowsTheType(t *testing.T) {
 
 	assert.Equal(t, []string{"Metallica"}, favouriteTitles(f))
 	assert.True(t, strings.HasPrefix(f.heading(), "Favourites · /met · 1 of 2"), f.heading())
-	assert.True(t, strings.HasSuffix(f.heading(), "‹ Playlists ›"), "the type left the right edge")
+	assert.True(t, strings.HasSuffix(f.heading(), "Playlists ○ ●"), "the type left the right edge")
 }
 
 // Case: letters that are keys elsewhere. While the box is open they are
