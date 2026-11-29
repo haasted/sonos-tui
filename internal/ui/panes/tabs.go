@@ -545,9 +545,11 @@ func (t Tabs) headerRow() (string, []tabCell) {
 	}
 
 	// Both indicators are always drawn, dim where nothing is hidden, so the
-	// tabs do not move when one side starts to hide rooms.
+	// tabs do not move when one side starts to hide rooms. A blank fills the
+	// row up to the › so it stays at the right edge as the tabs change.
 	left := arrowStyle(lo > 0).Render("‹")
-	row := left + lipgloss.JoinHorizontal(lipgloss.Top, labels[lo:hi+1]...) +
+	fill := strings.Repeat(" ", max(budget-width, 0))
+	row := left + lipgloss.JoinHorizontal(lipgloss.Top, labels[lo:hi+1]...) + fill +
 		arrowStyle(hi < len(t.Items)-1).Render("›")
 	// A blank of the indicator's width first, so the notes stay under their tabs.
 	cells := append([]tabCell{{index: -1, width: lipgloss.Width(left)}}, cellsFor(lo, hi, widths)...)
